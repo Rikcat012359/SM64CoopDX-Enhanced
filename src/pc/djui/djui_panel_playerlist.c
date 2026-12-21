@@ -386,6 +386,41 @@ static void playerlist_update_row(u8 i, struct NetworkPlayer* np) {
     (void)tabTheme;
 }
 
+static void playerlist_apply_layout(void) {
+    if (gDjuiPlayerList == NULL) { return; }
+    sPlayerListSize = configTabStyle == 2 ? 8 : 16;
+    sPlayerRowHeight = configTabStyle == 1 ? 24.0f : (configTabStyle == 2 ? 48.0f : 32.0f);
+    f32 bodyHeight = 24 + (sPlayerListSize * sPlayerRowHeight) + (sPlayerListSize - 1) * 4;
+    djui_three_panel_set_body_size(gDjuiPlayerList, bodyHeight);
+    djui_base_set_size(&gDjuiPlayerList->base, 710, bodyHeight + (32 + 16) + 32 + 32);
+
+    f32 pingWidth = configTabStyle == 2 ? 32.0f : sPlayerRowHeight;
+    f32 headSize = configTabStyle == 2 ? 40.0f : sPlayerRowHeight;
+    f32 nameWidth = configTabStyle == 2 ? 150.0f : (configTabStyle == 1 ? 260.0f : 130.0f);
+    f32 descWidth = configTabStyle == 2 ? 90.0f : 85.0f;
+    f32 locationWidth = configTabStyle == 2 ? 120.0f : 145.0f;
+    f32 actWidth = configTabStyle == 2 ? 40.0f : 50.0f;
+    f32 pingTextWidth = configTabStyle == 2 ? 50.0f : 55.0f;
+    f32 copyWidth = configTabStyle == 2 ? 60.0f : 70.0f;
+
+    for (u8 i = 0; i < MAX_PLAYERS; i++) {
+        djui_base_set_size(&djuiRow[i]->base, 1.0f, sPlayerRowHeight);
+        djui_flow_layout_set_margin(djuiRow[i], configTabStyle == 2 ? 7 : 4);
+        djui_base_set_size(&djuiPingImages[i]->base, pingWidth, sPlayerRowHeight);
+        djui_base_set_size(&djuiHeadIconImages[i]->base, headSize, headSize);
+        djui_base_set_size(&djuiTextNames[i]->base, nameWidth, sPlayerRowHeight);
+        djui_base_set_size(&djuiTextDescriptions[i]->base, descWidth, sPlayerRowHeight);
+        djui_base_set_size(&djuiTextLocations[i]->base, locationWidth, sPlayerRowHeight);
+        djui_base_set_size(&djuiTextAct[i]->base, actWidth, sPlayerRowHeight);
+        djui_base_set_size(&djuiTextPingValues[i]->base, pingTextWidth, sPlayerRowHeight);
+        djui_base_set_size(&djuiCopyButtons[i]->base, copyWidth, sPlayerRowHeight);
+    }
+
+    sPlayerListStyleApplied = configTabStyle;
+    u8 pages = djui_panel_playerlist_get_page_count();
+    if (sPageIndex >= pages) { sPageIndex = 0; }
+}
+
 void djui_panel_playerlist_on_render_pre(UNUSED struct DjuiBase* base, UNUSED bool* skipRender) {
     if (gDjuiInMainMenu || gNetworkType == NT_NONE) {
         if (gDjuiPlayerList != NULL) { djui_base_set_visible(&gDjuiPlayerList->base, false); }
@@ -393,6 +428,7 @@ void djui_panel_playerlist_on_render_pre(UNUSED struct DjuiBase* base, UNUSED bo
         return;
     }
 
+    if (sPlayerListStyleApplied != configTabStyle) { playerlist_apply_layout(); }
     playerlist_update_status();
     s32 j = 0;
     sPlayer = 0;
@@ -462,7 +498,7 @@ void djui_panel_playerlist_create(UNUSED struct DjuiBase* caller) {
         djuiRow[i] = row;
 
         struct DjuiImage* pingImage = djui_image_create(&row->base, texture_ping_empty, 16, 16, G_IM_FMT_RGBA, G_IM_SIZ_16b);
-        djui_base_set_size(&pingImage->base, sPlayerRowHeight, sPlayerRowHeight);
+        djui_base_set_size(&pingImage->base, configTabStyle == 2 ? 32.0f : sPlayerRowHeight, sPlayerRowHeight);
         djuiPingImages[i] = pingImage;
 
         struct DjuiImage* headImage = djui_image_create(&row->base, texture_hud_char_mario_head, 16, 16, G_IM_FMT_RGBA, G_IM_SIZ_16b);
@@ -472,36 +508,36 @@ void djui_panel_playerlist_create(UNUSED struct DjuiBase* caller) {
 
         struct DjuiText* nameText = djui_text_create(&row->base, DLANG(PLAYER_LIST, NAME));
         djui_base_set_size_type(&nameText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&nameText->base, configTabStyle == 2 ? 180 : (configTabStyle == 1 ? 260 : 130), sPlayerRowHeight);
+        djui_base_set_size(&nameText->base, configTabStyle == 2 ? 150 : (configTabStyle == 1 ? 260 : 130), sPlayerRowHeight);
         djuiTextNames[i] = nameText;
 
         struct DjuiText* descriptionText = djui_text_create(&row->base, "");
         djui_base_set_size_type(&descriptionText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&descriptionText->base, configTabStyle == 2 ? 120 : 85, sPlayerRowHeight);
+        djui_base_set_size(&descriptionText->base, configTabStyle == 2 ? 90 : 85, sPlayerRowHeight);
         djui_text_set_alignment(descriptionText, DJUI_HALIGN_CENTER, DJUI_VALIGN_TOP);
         djuiTextDescriptions[i] = descriptionText;
 
         struct DjuiText* locationText = djui_text_create(&row->base, DLANG(PLAYER_LIST, LOCATION));
         djui_base_set_size_type(&locationText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&locationText->base, configTabStyle == 2 ? 150 : 145, sPlayerRowHeight);
+        djui_base_set_size(&locationText->base, configTabStyle == 2 ? 120 : 145, sPlayerRowHeight);
         djui_text_set_alignment(locationText, DJUI_HALIGN_RIGHT, DJUI_VALIGN_TOP);
         djuiTextLocations[i] = locationText;
 
         struct DjuiText* actText = djui_text_create(&row->base, DLANG(PLAYER_LIST, ACT));
         djui_base_set_size_type(&actText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&actText->base, 50, sPlayerRowHeight);
+        djui_base_set_size(&actText->base, configTabStyle == 2 ? 40 : 50, sPlayerRowHeight);
         djui_text_set_alignment(actText, DJUI_HALIGN_RIGHT, DJUI_VALIGN_TOP);
         djuiTextAct[i] = actText;
 
         struct DjuiText* pingText = djui_text_create(&row->base, "");
         djui_base_set_size_type(&pingText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&pingText->base, 55, sPlayerRowHeight);
+        djui_base_set_size(&pingText->base, configTabStyle == 2 ? 50 : 55, sPlayerRowHeight);
         djui_text_set_alignment(pingText, DJUI_HALIGN_CENTER, DJUI_VALIGN_TOP);
         djuiTextPingValues[i] = pingText;
 
         struct DjuiButton* copyButton = djui_button_create(&row->base, "Copiar", DJUI_BUTTON_STYLE_NORMAL, playerlist_copy_name);
         djui_base_set_size_type(&copyButton->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&copyButton->base, 70, sPlayerRowHeight);
+        djui_base_set_size(&copyButton->base, configTabStyle == 2 ? 60 : 70, sPlayerRowHeight);
         copyButton->base.tag = i;
         djuiCopyButtons[i] = copyButton;
     }

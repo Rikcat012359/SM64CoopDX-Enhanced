@@ -14,9 +14,26 @@ struct DjuiThreePanel* gDjuiModList = NULL;
 static struct DjuiFlowLayout** sModRows = NULL;
 static struct DjuiText** sModTexts = NULL;
 static u16 sModRowCount = 0;
+static u8 sModStyleApplied = 255;
 
 void djui_panel_modlist_apply_tab_theme(struct DjuiTheme* theme) {
     if (theme == NULL) { return; }
+    if (gDjuiModList != NULL && sModStyleApplied != configTabStyle) {
+        sModStyleApplied = configTabStyle;
+        f32 rowHeight = configTabStyle == 1 ? 24.0f : (configTabStyle == 2 ? 48.0f : 32.0f);
+        f32 bodyHeight = (sModRowCount * rowHeight) + (sModRowCount ? (sModRowCount - 1) * 4 : 0);
+        djui_three_panel_set_body_size(gDjuiModList, bodyHeight);
+        djui_base_set_size(&gDjuiModList->base, 280, bodyHeight + (32 + 16) + 32 + 32);
+        for (u16 i = 0; i < sModRowCount; i++) {
+            if (sModRows != NULL && sModRows[i] != NULL) {
+                djui_base_set_size(&sModRows[i]->base, 1.0f, rowHeight);
+                djui_flow_layout_set_margin(sModRows[i], configTabStyle == 2 ? 7 : 8);
+            }
+            if (sModTexts != NULL && sModTexts[i] != NULL) {
+                djui_base_set_size(&sModTexts[i]->base, 1.0f, rowHeight);
+            }
+        }
+    }
     if (gDjuiModList != NULL) {
         djui_base_set_color(&gDjuiModList->base,
             theme->threePanels.rectColor.r, theme->threePanels.rectColor.g,
@@ -71,6 +88,7 @@ void djui_panel_modlist_create(UNUSED struct DjuiBase* caller) {
     djui_base_set_visible(&panel->base, false);
 
     sModRowCount = gActiveMods.entryCount;
+    sModStyleApplied = configTabStyle;
     sModRows = calloc(sModRowCount, sizeof(*sModRows));
     sModTexts = calloc(sModRowCount, sizeof(*sModTexts));
 
