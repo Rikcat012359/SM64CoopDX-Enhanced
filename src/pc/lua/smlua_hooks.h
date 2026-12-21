@@ -197,6 +197,7 @@ bool smlua_maincommand_exists(const char* maincommand);
 bool smlua_subcommand_exists(const char* maincommand, const char* subcommand);
 
 void smlua_call_mod_menu_element_hook(struct LuaHookedModMenuElement* hooked, int index);
+bool smlua_call_event_hooks_HOOK_ON_MODS_LOADED_FOR_MOD(struct Mod* mod);
 
 void smlua_hook_replace_function_references(lua_State* L, int oldReference, int newReference);
 void smlua_clear_hooks(void);

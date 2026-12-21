@@ -312,6 +312,76 @@ int smlua_load_script(struct Mod* mod, struct ModFile* file, u16 remoteIndex, bo
     return rc;
 }
 
+bool smlua_load_force_mod_scripts(struct Mod* mod) {
+    lua_State* L = gLuaState;
+    if (L == NULL || mod == NULL || !mod->isForceMod) { return false; }
+
+    // A Force Mod can be loaded only once in this Lua state.
+    lua_getfield(L, LUA_REGISTRYINDEX, mod->relativePath);
+    bool alreadyInitialized = (lua_type(L, -1) == LUA_TTABLE);
+    lua_pop(L, 1);
+    if (alreadyInitialized) { return true; }
+
+    s32 baseTop = lua_gettop(L);
+    struct Mod* previousLoadingMod = gLuaLoadingMod;
+    struct Mod* previousActiveMod = gLuaActiveMod;
+    struct Mod* previousLastHookMod = gLuaLastHookMod;
+    struct Mod* previousDebugMod = gPcDebug.lastModRun;
+
+    bool loadedAnyScript = false;
+    gLuaLoadingMod = mod;
+    gLuaActiveMod = mod;
+    gLuaLastHookMod = mod;
+    gPcDebug.lastModRun = mod;
+    mod->customBehaviorIndex = 0;
+
+    LOG_INFO("Loading local Force Mod scripts: %s", mod->relativePath);
+    for (int j = 0; j < mod->fileCount; ++j) {
+        struct ModFile* file = &mod->files[j];
+        if (!(path_ends_with(file->relativePath, ".lua") || path_ends_with(file->relativePath, ".luac"))) {
+            continue;
+        }
+
+        // Match the normal SM64CoopDX loader: top-level scripts are entry points;
+        // scripts in subdirectories are loaded through require().
+        if (strchr(file->relativePath, *PATH_SEPARATOR) != NULL ||
+            strchr(file->relativePath, *PATH_SEPARATOR_ALT) != NULL) {
+            continue;
+        }
+
+        gLuaActiveModFile = file;
+        if (!smlua_get_cached_module_result(L, mod, file)) {
+            smlua_mark_module_as_loading(L, mod, file);
+            s32 prevTop = lua_gettop(L);
+            int rc = smlua_load_script(mod, file, SMLUA_LOCAL_MOD_REMOTE_INDEX, true);
+            if (rc == LUA_OK) {
+                smlua_cache_module_result(L, mod, file, prevTop);
+                loadedAnyScript = true;
+            } else {
+                LOG_ERROR("Failed to initialize Force Mod script: %s", file->relativePath);
+            }
+        } else {
+            loadedAnyScript = true;
+        }
+
+        lua_settop(L, baseTop);
+    }
+
+    gLuaActiveMod = previousActiveMod;
+    gLuaActiveModFile = NULL;
+    gLuaLoadingMod = previousLoadingMod;
+    gLuaLastHookMod = previousLastHookMod;
+    gPcDebug.lastModRun = previousDebugMod;
+    lua_settop(L, baseTop);
+
+    if (loadedAnyScript) {
+        // Do not fire the global event: that would re-run callbacks for every
+        // already-loaded mod. Initialize only the hooks registered by this Fmod.
+        smlua_call_event_hooks_HOOK_ON_MODS_LOADED_FOR_MOD(mod);
+    }
+    return loadedAnyScript;
+}
+
 void smlua_init(void) {
     smlua_shutdown();
 
@@ -375,7 +445,8 @@ void smlua_init(void) {
                 smlua_mark_module_as_loading(L, mod, file);
 
                 s32 prevTop = lua_gettop(L);
-                int rc = smlua_load_script(mod, file, i, true);
+                u16 remoteIndex = mod->isForceMod ? SMLUA_LOCAL_MOD_REMOTE_INDEX : (u16)i;
+                int rc = smlua_load_script(mod, file, remoteIndex, true);
 
                 if (rc == LUA_OK) {
                     smlua_cache_module_result(L, mod, file, prevTop);

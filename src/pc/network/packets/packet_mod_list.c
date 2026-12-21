@@ -50,12 +50,15 @@ void network_send_mod_list(void) {
     snprintf(version, MAX_VERSION_LENGTH, "%s", get_version());
     LOG_INFO("sending version: %s", version);
     packet_write(&p, &version, sizeof(u8) * MAX_VERSION_LENGTH);
-    packet_write(&p, &gActiveMods.entryCount, sizeof(u16));
+    u16 networkModCount = mods_get_network_mod_count();
+    packet_write(&p, &networkModCount, sizeof(u16));
     network_send_to(0, &p);
 
-    LOG_INFO("sent mod list (%u):", gActiveMods.entryCount);
+    LOG_INFO("sent mod list (%u):", networkModCount);
+    u16 networkModIndex = 0;
     for (u16 i = 0; i < gActiveMods.entryCount; i++) {
         struct Mod* mod = gActiveMods.entries[i];
+        if (mod == NULL || mod->isForceMod) { continue; }
 
         u16 nameLength = strlen(mod->name);
         if (nameLength > MOD_NAME_MAX_LENGTH) { nameLength = MOD_NAME_MAX_LENGTH; }
@@ -71,7 +74,7 @@ void network_send_mod_list(void) {
 
         struct Packet p = { 0 };
         packet_init(&p, PACKET_MOD_LIST_ENTRY, true, PLMT_NONE);
-        packet_write(&p, &i, sizeof(u16));
+        packet_write(&p, &networkModIndex, sizeof(u16));
         packet_write(&p, &nameLength, sizeof(u16));
         packet_write(&p, mod->name, sizeof(u8) * nameLength);
         packet_write(&p, &incompatibleLength, sizeof(u16));
@@ -96,7 +99,7 @@ void network_send_mod_list(void) {
             struct ModFile* file = &mod->files[j];
             u16 relativePathLength = strlen(file->relativePath);
             u64 fileSize = file->size;
-            packet_write(&p, &i, sizeof(u16));
+            packet_write(&p, &networkModIndex, sizeof(u16));
             packet_write(&p, &j, sizeof(u16));
             packet_write(&p, &relativePathLength, sizeof(u16));
             packet_write(&p, file->relativePath, sizeof(u8) * relativePathLength);
@@ -105,6 +108,7 @@ void network_send_mod_list(void) {
             network_send_to(0, &p);
             LOG_INFO("      '%s': %llu", file->relativePath, (u64)file->size);
         }
+        networkModIndex++;
     }
 
     struct Packet p2 = { 0 };

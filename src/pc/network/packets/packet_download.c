@@ -235,7 +235,7 @@ void network_receive_download_request(struct Packet* p) {
 
     for (u64 i = 0; i < OFFSET_COUNT; i++) {
         u64 sendOffset = requestOffset + (i * CHUNK_SIZE);
-        if (sendOffset >= gActiveMods.size) {
+        if (sendOffset >= mods_get_network_mod_size()) {
             break;
         }
         network_send_download(sendOffset);
@@ -245,6 +245,8 @@ void network_receive_download_request(struct Packet* p) {
 }
 
 void network_send_download(u64 requestOffset) {
+    if (requestOffset >= mods_get_network_mod_size()) { return; }
+
     u8 chunk[CHUNK_SIZE] = { 0 };
     u64 chunkFill = 0;
     u64 fileStartOffset = 0;
@@ -252,6 +254,7 @@ void network_send_download(u64 requestOffset) {
     // fill up chunk
     for (u64 modIndex = 0; modIndex < gActiveMods.entryCount; modIndex++) {
         struct Mod* mod = gActiveMods.entries[modIndex];
+        if (mod == NULL || mod->isForceMod) { continue; }
 
         // skip past mods to get to the right offset
         if ((fileStartOffset + mod->size) < requestOffset) {

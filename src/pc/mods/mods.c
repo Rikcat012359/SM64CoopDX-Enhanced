@@ -8,6 +8,7 @@
 #include "pc/fs/fmem.h"
 #include "pc/pc_main.h"
 #include "pc/utils/misc.h"
+#include "pc/lua/smlua.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -67,6 +68,24 @@ bool mods_get_all_pausable(void) {
     }
 
     return pausable;
+}
+
+u16 mods_get_network_mod_count(void) {
+    u16 count = 0;
+    for (u16 i = 0; i < gActiveMods.entryCount; ++i) {
+        struct Mod* mod = gActiveMods.entries[i];
+        if (mod && !mod->isForceMod) { count++; }
+    }
+    return count;
+}
+
+size_t mods_get_network_mod_size(void) {
+    size_t size = 0;
+    for (u16 i = 0; i < gActiveMods.entryCount; ++i) {
+        struct Mod* mod = gActiveMods.entries[i];
+        if (mod && !mod->isForceMod) { size += mod->size; }
+    }
+    return size;
 }
 
 static void mods_local_store_enabled(void) {
@@ -146,20 +165,21 @@ void mods_activate(struct Mods* mods) {
     mods_clear(&gActiveMods);
     if (!mods) { return; }
 
-    // Keep the server's standard mod list unchanged. On clients, append enabled
-    // local Force Mods unless the server already supplied the same relative path.
+    // Keep networked mods at the start of the active list. Their indices are
+    // used by the existing 1.5.1 protocol. Local Force Mods are always appended.
     u16 enabledCount = 0;
     for (u16 i = 0; i < mods->entryCount; ++i) {
-        if (mods->entries[i] && mods->entries[i]->enabled) { enabledCount++; }
+        struct Mod* mod = mods->entries[i];
+        if (!mod || !mod->enabled) { continue; }
+        if (mods == &gLocalMods && mod->isForceMod) { continue; }
+        enabledCount++;
     }
-    if (mods != &gLocalMods) {
-        for (u16 i = 0; i < gLocalMods.entryCount; ++i) {
-            struct Mod* forceMod = gLocalMods.entries[i];
-            if (forceMod && forceMod->isForceMod && forceMod->enabled &&
-                !mods_contains_relative_path(mods, forceMod->relativePath)) {
-                enabledCount++;
-            }
-        }
+
+    for (u16 i = 0; i < gLocalMods.entryCount; ++i) {
+        struct Mod* forceMod = gLocalMods.entries[i];
+        if (!forceMod || !forceMod->isForceMod || !forceMod->enabled) { continue; }
+        if (mods != &gLocalMods && mods_contains_relative_path(mods, forceMod->relativePath)) { continue; }
+        enabledCount++;
     }
 
     gActiveMods.entries = enabledCount ? calloc(enabledCount, sizeof(struct Mod*)) : NULL;
@@ -170,28 +190,74 @@ void mods_activate(struct Mods* mods) {
 
     gActiveMods.entryCount = 0;
     gActiveMods.size = 0;
+
+    // Activate the server-provided or locally selected regular mods first.
     for (u16 i = 0; i < mods->entryCount; ++i) {
         struct Mod* mod = mods->entries[i];
         if (!mod || !mod->enabled) { continue; }
+        if (mods == &gLocalMods && mod->isForceMod) { continue; }
         mod->index = gActiveMods.entryCount;
         gActiveMods.entries[gActiveMods.entryCount++] = mod;
         gActiveMods.size += mod->size;
         mod_activate(mod);
     }
 
-    if (mods != &gLocalMods) {
-        for (u16 i = 0; i < gLocalMods.entryCount; ++i) {
-            struct Mod* forceMod = gLocalMods.entries[i];
-            if (!forceMod || !forceMod->isForceMod || !forceMod->enabled ||
-                mods_contains_relative_path(mods, forceMod->relativePath)) { continue; }
-            forceMod->index = gActiveMods.entryCount;
-            gActiveMods.entries[gActiveMods.entryCount++] = forceMod;
-            gActiveMods.size += forceMod->size;
-            mod_activate(forceMod);
-        }
+    // Force Mods are appended locally and are never part of the host's mod list.
+    for (u16 i = 0; i < gLocalMods.entryCount; ++i) {
+        struct Mod* forceMod = gLocalMods.entries[i];
+        if (!forceMod || !forceMod->isForceMod || !forceMod->enabled) { continue; }
+        if (mods != &gLocalMods && mods_contains_relative_path(mods, forceMod->relativePath)) { continue; }
+        forceMod->index = gActiveMods.entryCount;
+        gActiveMods.entries[gActiveMods.entryCount++] = forceMod;
+        gActiveMods.size += forceMod->size;
+        mod_activate(forceMod);
     }
 
     mod_cache_save();
+}
+
+static bool mods_is_active(const struct Mod* mod) {
+    for (u16 i = 0; i < gActiveMods.entryCount; ++i) {
+        if (gActiveMods.entries[i] == mod) { return true; }
+    }
+    return false;
+}
+
+u16 mods_apply_force_mods(void) {
+    if (gDjuiInMainMenu || gLuaState == NULL) { return 0; }
+
+    u16 appliedCount = 0;
+    for (u16 i = 0; i < gLocalMods.entryCount; ++i) {
+        struct Mod* forceMod = gLocalMods.entries[i];
+        if (!forceMod || !forceMod->isForceMod || !forceMod->enabled || mods_is_active(forceMod)) {
+            continue;
+        }
+
+        u16 newCount = gActiveMods.entryCount + 1;
+        struct Mod** newEntries = realloc(gActiveMods.entries, newCount * sizeof(struct Mod*));
+        if (!newEntries) {
+            LOG_ERROR("Failed to expand active Force Mods list");
+            break;
+        }
+
+        gActiveMods.entries = newEntries;
+        forceMod->index = gActiveMods.entryCount;
+        gActiveMods.entries[gActiveMods.entryCount] = forceMod;
+        gActiveMods.entryCount = newCount;
+        gActiveMods.size += forceMod->size;
+
+        mod_activate(forceMod);
+        if (!smlua_load_force_mod_scripts(forceMod)) {
+            LOG_ERROR("Force Mod '%s' was activated but no Lua script completed loading", forceMod->name);
+        }
+        appliedCount++;
+    }
+
+    if (appliedCount > 0) {
+        dynos_behavior_hook_all_custom_behaviors();
+        mod_cache_save();
+    }
+    return appliedCount;
 }
 
 static void mods_sort(struct Mods* mods) {

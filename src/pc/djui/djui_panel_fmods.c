@@ -11,6 +11,7 @@
 #include "pc/mods/mod_cache.h"
 #include "pc/network/network.h"
 #include "pc/pc_main.h"
+#include "pc/lua/smlua.h"
 #include "pc/configfile.h"
 #include "pc/djui/djui_popup.h"
 
@@ -69,7 +70,40 @@ static void djui_panel_fmods_update_preview(void) {
     }
 }
 
+static bool djui_panel_fmods_in_match(void) {
+    return !gDjuiInMainMenu && gLuaState != NULL;
+}
+
+static void djui_panel_fmods_commit_selections(void) {
+    for (u16 i = 0; i < sFmodSelectionCount; ++i) {
+        struct FmodSelection* selection = &sFmodSelections[i];
+        if (!selection->mod) { continue; }
+        selection->mod->enabled = selection->enabled;
+        selection->originalEnabled = selection->enabled;
+    }
+    mods_update_selectable();
+}
+
+static bool djui_panel_fmods_has_active_disabled_selection(void) {
+    for (u16 i = 0; i < sFmodSelectionCount; ++i) {
+        struct FmodSelection* selection = &sFmodSelections[i];
+        if (!selection->mod || selection->enabled) { continue; }
+        for (u16 j = 0; j < gActiveMods.entryCount; ++j) {
+            if (gActiveMods.entries[j] == selection->mod) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static void djui_panel_fmods_checkbox_changed(UNUSED struct DjuiBase* base) {
+    // Outside a match there is no Apply button: persist each checkbox change.
+    // During a match, keep the selection pending until Apply is pressed.
+    if (!djui_panel_fmods_in_match()) {
+        djui_panel_fmods_commit_selections();
+        configfile_save(configfile_name());
+    }
     djui_panel_fmods_update_preview();
 }
 
@@ -126,20 +160,16 @@ static void djui_panel_fmods_panel_destroy(struct DjuiBase* base) {
     free(threePanel);
 }
 
-static bool djui_panel_fmods_can_apply(void) {
-    return gNetworkType == NT_NONE && gDjuiInMainMenu;
-}
-
-
 static void djui_panel_fmods_exit(UNUSED struct DjuiBase* caller) {
-    // The pending checkbox state is intentionally discarded.
+    // During a match, un-applied checkbox changes are discarded. Outside a
+    // match, checkbox changes were already persisted individually.
     mods_update_selectable();
     djui_panel_menu_back(caller);
 }
 
 static void djui_panel_fmods_reload(UNUSED struct DjuiBase* caller) {
-    if (!djui_panel_fmods_can_apply()) {
-        djui_popup_create("Volte ao menu principal para recarregar os Fmods com segurança.", 4);
+    if (djui_panel_fmods_in_match()) {
+        djui_popup_create("Não é possível recarregar Fmods durante uma partida.", 4);
         return;
     }
 
@@ -156,19 +186,27 @@ static void djui_panel_fmods_reload(UNUSED struct DjuiBase* caller) {
 }
 
 static void djui_panel_fmods_apply(struct DjuiBase* caller) {
-    if (!djui_panel_fmods_can_apply()) {
-        djui_popup_create("Para aplicar Fmods, volte ao menu principal e saia da partida.", 4);
+    if (!djui_panel_fmods_in_match()) {
+        djui_popup_create("O botão Aplicar só fica disponível durante uma partida.", 4);
         return;
     }
 
-    for (u16 i = 0; i < sFmodSelectionCount; ++i) {
-        if (sFmodSelections[i].mod) {
-            sFmodSelections[i].mod->enabled = sFmodSelections[i].enabled;
-        }
-    }
-    mods_update_selectable();
+    bool hasActiveDisabledSelection = djui_panel_fmods_has_active_disabled_selection();
+    djui_panel_fmods_commit_selections();
+    u16 appliedCount = mods_apply_force_mods();
     configfile_save(configfile_name());
-    djui_popup_create("Fmods salvos para a próxima partida. Para funções sincronizadas, o anfitrião também precisa ter o mesmo mod ativo.", 4);
+
+    if (appliedCount > 0) {
+        char message[256] = { 0 };
+        snprintf(message, sizeof(message),
+            "%u Fmod(s) ativado(s) localmente. O anfitrião não precisa baixá-los. Para outros jogadores verem os mesmos efeitos, cada cliente precisa do Fmod.", appliedCount);
+        djui_popup_create(message, 6);
+    } else if (hasActiveDisabledSelection) {
+        djui_popup_create("Os Fmods já carregados não podem ser descarregados no meio da partida. A desativação vale na próxima partida.", 6);
+    } else {
+        djui_popup_create("Nenhum Fmod novo para ativar. Os Fmods selecionados já estão ativos.", 4);
+    }
+
     djui_panel_menu_back(caller);
 }
 
@@ -183,14 +221,18 @@ void djui_panel_fmods_create(struct DjuiBase* caller) {
 
         struct DjuiRect* buttonRow = djui_rect_container_create(body, 56);
         struct DjuiButton* exitButton = djui_button_create(&buttonRow->base, "Sair", DJUI_BUTTON_STYLE_BACK, djui_panel_fmods_exit);
-        struct DjuiButton* reloadButton = djui_button_create(&buttonRow->base, "Recarregar", DJUI_BUTTON_STYLE_NORMAL, djui_panel_fmods_reload);
-        struct DjuiButton* applyButton = djui_button_create(&buttonRow->base, "Aplicar", DJUI_BUTTON_STYLE_NORMAL, djui_panel_fmods_apply);
-        djui_base_set_size(&exitButton->base, 0.31f, 48);
+        djui_base_set_size(&exitButton->base, 0.48f, 48);
         djui_base_set_alignment(&exitButton->base, DJUI_HALIGN_LEFT, DJUI_VALIGN_CENTER);
-        djui_base_set_size(&reloadButton->base, 0.31f, 48);
-        djui_base_set_alignment(&reloadButton->base, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
-        djui_base_set_size(&applyButton->base, 0.31f, 48);
-        djui_base_set_alignment(&applyButton->base, DJUI_HALIGN_RIGHT, DJUI_VALIGN_CENTER);
+
+        if (djui_panel_fmods_in_match()) {
+            struct DjuiButton* applyButton = djui_button_create(&buttonRow->base, "Aplicar", DJUI_BUTTON_STYLE_NORMAL, djui_panel_fmods_apply);
+            djui_base_set_size(&applyButton->base, 0.48f, 48);
+            djui_base_set_alignment(&applyButton->base, DJUI_HALIGN_RIGHT, DJUI_VALIGN_CENTER);
+        } else {
+            struct DjuiButton* reloadButton = djui_button_create(&buttonRow->base, "Recarregar", DJUI_BUTTON_STYLE_NORMAL, djui_panel_fmods_reload);
+            djui_base_set_size(&reloadButton->base, 0.48f, 48);
+            djui_base_set_alignment(&reloadButton->base, DJUI_HALIGN_RIGHT, DJUI_VALIGN_CENTER);
+        }
     }
 
     panel->base.destroy = djui_panel_fmods_panel_destroy;

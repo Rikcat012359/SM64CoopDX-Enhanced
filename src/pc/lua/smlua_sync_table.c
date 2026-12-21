@@ -278,7 +278,7 @@ static bool smlua_sync_table_send_field(u8 toLocalIndex, int stackIndex, bool al
     }
 
     // send over the network
-    if (!gLuaInitializingScript) {
+    if (!gLuaInitializingScript && modRemoteIndex != SMLUA_LOCAL_MOD_REMOTE_INDEX) {
         if (sUnwoundLntsCount < 2) {
             LOG_ERROR("Sent sync table field packet with an invalid key count: %u", sUnwoundLntsCount);
         } else {
