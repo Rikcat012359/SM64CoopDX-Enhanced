@@ -52,12 +52,24 @@ static void djui_panel_pause_quit(struct DjuiBase* caller) {
     }
 }
 
-void djui_panel_pause_create(struct DjuiBase* caller) {
-    if (gDjuiPanelPauseCreated) { return; }
-    if (gDjuiChatBoxFocus) { djui_chat_box_toggle(); }
+static bool djui_panel_pause_anim_available(void) {
+    struct NetworkPlayer* localPlayer = gNetworkPlayerLocal;
+    return !gDjuiInMainMenu
+        && localPlayer != NULL
+        && localPlayer->connected
+        && localPlayer->currLevelSyncValid
+        && localPlayer->currAreaSyncValid;
+}
 
-    struct DjuiBase* defaultBase = NULL;
-    struct DjuiThreePanel* panel = djui_panel_menu_create(DLANG(PAUSE, PAUSE_TITLE), false);
+static void djui_panel_pause_anim(UNUSED struct DjuiBase* caller) {
+    // Reuse Anim-Tester when its command is registered; its existing Lua-side
+    // controls, HUD, synchronization, and approval flow remain untouched.
+    djui_panel_shutdown();
+    smlua_call_chat_command_hook("anim-test", false);
+}
+
+static void djui_panel_pause_others(struct DjuiBase* caller) {
+    struct DjuiThreePanel* panel = djui_panel_menu_create("Outros", false);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
     {
         struct DjuiRect* rect1 = djui_rect_container_create(body, 64);
@@ -65,9 +77,6 @@ void djui_panel_pause_create(struct DjuiBase* caller) {
             djui_button_left_create(&rect1->base, DLANG(PAUSE, PLAYER), DJUI_BUTTON_STYLE_NORMAL, djui_panel_player_create);
             djui_button_right_create(&rect1->base, DLANG(PAUSE, DYNOS_PACKS), DJUI_BUTTON_STYLE_NORMAL, djui_panel_dynos_create);
         }
-
-        struct DjuiButton* button3 = djui_button_create(body, DLANG(PAUSE, OPTIONS), DJUI_BUTTON_STYLE_NORMAL, djui_panel_options_create);
-        defaultBase = &button3->base;
 
         if (gNetworkType == NT_SERVER) {
             djui_button_create(body, DLANG(PAUSE, SERVER_SETTINGS), DJUI_BUTTON_STYLE_NORMAL, djui_panel_host_create);
@@ -80,9 +89,9 @@ void djui_panel_pause_create(struct DjuiBase* caller) {
         for (int i = 0; i < gHookedModMenuElementsCount; i++) {
             struct LuaHookedModMenuElement* hooked = &gHookedModMenuElements[i];
             bool shouldContinue = false;
-            for (int i = 0; i < MAX_HOOKED_MOD_MENU_ELEMENTS; i++) {
-                if (addedMods[i] == NULL) { break; }
-                if (addedMods[i] == hooked->mod) {
+            for (int j = 0; j < MAX_HOOKED_MOD_MENU_ELEMENTS; j++) {
+                if (addedMods[j] == NULL) { break; }
+                if (addedMods[j] == hooked->mod) {
                     shouldContinue = true;
                     break;
                 }
@@ -113,6 +122,32 @@ void djui_panel_pause_create(struct DjuiBase* caller) {
             djui_button_create(body, DLANG(PAUSE, STOP_HOSTING), DJUI_BUTTON_STYLE_BACK, djui_panel_pause_quit);
         } else {
             djui_button_create(body, DLANG(PAUSE, DISCONNECT), DJUI_BUTTON_STYLE_BACK, djui_panel_pause_quit);
+        }
+
+        djui_button_create(body, DLANG(MENU, BACK), DJUI_BUTTON_STYLE_BACK, djui_panel_menu_back);
+    }
+
+    djui_panel_add(caller, panel, NULL);
+}
+
+void djui_panel_pause_create(struct DjuiBase* caller) {
+    if (gDjuiPanelPauseCreated) { return; }
+    if (gDjuiChatBoxFocus) { djui_chat_box_toggle(); }
+
+    struct DjuiBase* defaultBase = NULL;
+    struct DjuiThreePanel* panel = djui_panel_menu_create(DLANG(PAUSE, PAUSE_TITLE), false);
+    struct DjuiBase* body = djui_three_panel_get_body(panel);
+    {
+        struct DjuiButton* optionsButton = djui_button_create(body, DLANG(PAUSE, OPTIONS), DJUI_BUTTON_STYLE_NORMAL, djui_panel_options_create);
+        defaultBase = &optionsButton->base;
+
+        djui_button_create(body, "Outros", DJUI_BUTTON_STYLE_NORMAL, djui_panel_pause_others);
+
+        if (djui_panel_pause_anim_available()) {
+            djui_button_create(body, "Menu do Anim", DJUI_BUTTON_STYLE_NORMAL, djui_panel_pause_anim);
+        } else {
+            struct DjuiText* unavailableText = djui_text_create(body, "As memórias serão adicionadas depois.");
+            djui_text_set_alignment(unavailableText, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
         }
     }
 
