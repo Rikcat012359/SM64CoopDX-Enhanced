@@ -10,9 +10,9 @@ O jogo procura Fmods tanto na pasta gravável `fmods` do usuário quanto nesta p
 
 Os Fmods são carregados localmente por cada instalação. O jogador pode ativá-los durante a partida em **Opções → Outros → Fmods → Aplicar**. O host não precisa baixar nem ativar o Fmod para que o cliente execute seus scripts locais.
 
-Fmods são independentes da lista de mods enviada pelo host: seus arquivos não são enviados aos outros jogadores e seus pacotes Lua/sincronizações de tabela não são transmitidos pelo protocolo normal. Portanto, recursos locais como HUD, comandos e controles podem funcionar sem o host instalar o Fmod. Para outros jogadores verem os mesmos efeitos, cada cliente precisa ter uma cópia compatível do Fmod.
+Fmods são independentes da lista de mods enviada pelo host: seus arquivos não são enviados aos outros jogadores nem entram no fluxo de download. Cada Fmod usa um identificador de rede estável derivado do seu caminho dentro de `fmods/`. Assim, clientes que tenham a mesma versão do Fmod no mesmo caminho podem trocar pacotes Lua e atualizações de tabelas sincronizadas, mesmo quando o host não instalou esse Fmod. O host sem o Fmod não reconhece esse identificador e ignora essas mensagens.
 
-Um Fmod que depende de estado compartilhado, objetos sincronizados, comportamentos personalizados ou lógica executada no servidor pode precisar estar instalado em todos os clientes. Desativar um Fmod que já foi carregado não descarrega seus hooks durante a partida; a desativação passa a valer na próxima partida.
+Para sincronização entre clientes, instale a mesma versão do Fmod e mantenha o mesmo nome/caminho da pasta em cada instalação. Recursos que dependem de lógica executada exclusivamente no servidor continuam precisando dessa lógica no servidor. Desativar um Fmod que já foi carregado não descarrega seus hooks durante a partida; a desativação passa a valer na próxima partida.
 
 ## Anim-Tester
 

@@ -354,7 +354,7 @@ bool smlua_load_force_mod_scripts(struct Mod* mod) {
         if (!smlua_get_cached_module_result(L, mod, file)) {
             smlua_mark_module_as_loading(L, mod, file);
             s32 prevTop = lua_gettop(L);
-            int rc = smlua_load_script(mod, file, SMLUA_LOCAL_MOD_REMOTE_INDEX, true);
+            int rc = smlua_load_script(mod, file, mod->networkIndex, true);
             if (rc == LUA_OK) {
                 smlua_cache_module_result(L, mod, file, prevTop);
                 loadedAnyScript = true;
@@ -446,8 +446,7 @@ void smlua_init(void) {
                 smlua_mark_module_as_loading(L, mod, file);
 
                 s32 prevTop = lua_gettop(L);
-                u16 remoteIndex = mod->isForceMod ? SMLUA_LOCAL_MOD_REMOTE_INDEX : (u16)i;
-                int rc = smlua_load_script(mod, file, remoteIndex, true);
+                int rc = smlua_load_script(mod, file, mod->networkIndex, true);
 
                 if (rc == LUA_OK) {
                     smlua_cache_module_result(L, mod, file, prevTop);

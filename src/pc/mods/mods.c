@@ -1,4 +1,5 @@
 #include <unistd.h>
+#include <ctype.h>
 #include "mods.h"
 #include "mods_utils.h"
 #include "mod_cache.h"
@@ -21,6 +22,16 @@ struct Mods gRemoteMods = { 0 };
 struct Mods gActiveMods = { 0 };
 
 char gRemoteModsBasePath[SYS_MAX_PATH] = { 0 };
+
+static u16 mods_get_force_mod_network_index(const char* relativePath) {
+    u32 hash = 2166136261u;
+    const unsigned char* p = (const unsigned char*)relativePath;
+    while (p && *p) {
+        hash ^= (u32)tolower(*p++);
+        hash *= 16777619u;
+    }
+    return (u16)(0x8000u | (hash & 0x7FFFu));
+}
 
 struct LocalEnabledPath {
     char* relativePath;
@@ -197,6 +208,7 @@ void mods_activate(struct Mods* mods) {
         if (!mod || !mod->enabled) { continue; }
         if (mods == &gLocalMods && mod->isForceMod) { continue; }
         mod->index = gActiveMods.entryCount;
+        mod->networkIndex = (u16)mod->index;
         gActiveMods.entries[gActiveMods.entryCount++] = mod;
         gActiveMods.size += mod->size;
         mod_activate(mod);
@@ -208,6 +220,7 @@ void mods_activate(struct Mods* mods) {
         if (!forceMod || !forceMod->isForceMod || !forceMod->enabled) { continue; }
         if (mods != &gLocalMods && mods_contains_relative_path(mods, forceMod->relativePath)) { continue; }
         forceMod->index = gActiveMods.entryCount;
+        forceMod->networkIndex = mods_get_force_mod_network_index(forceMod->relativePath);
         gActiveMods.entries[gActiveMods.entryCount++] = forceMod;
         gActiveMods.size += forceMod->size;
         mod_activate(forceMod);
@@ -242,6 +255,7 @@ u16 mods_apply_force_mods(void) {
 
         gActiveMods.entries = newEntries;
         forceMod->index = gActiveMods.entryCount;
+        forceMod->networkIndex = mods_get_force_mod_network_index(forceMod->relativePath);
         gActiveMods.entries[gActiveMods.entryCount] = forceMod;
         gActiveMods.entryCount = newCount;
         gActiveMods.size += forceMod->size;

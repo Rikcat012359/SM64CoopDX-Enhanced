@@ -5,6 +5,14 @@
 
 #define MAX_UNWOUND_SIZE 256
 static struct LSTNetworkType sUnwoundLnts[MAX_UNWOUND_LNT] = { 0 };
+
+static struct Mod* smlua_sync_table_find_mod_by_network_index(u16 networkIndex) {
+    for (u16 i = 0; i < gActiveMods.entryCount; ++i) {
+        struct Mod* mod = gActiveMods.entries[i];
+        if (mod && mod->networkIndex == networkIndex) { return mod; }
+    }
+    return NULL;
+}
 u16 sUnwoundLntsCount = 0;
 
 static void smlua_sync_table_create(u16 modRemoteIndex, enum LuaSyncTableType lst, int* parentIndex, int* keyIndex) {
@@ -135,12 +143,12 @@ static void smlua_sync_table_call_hook(int syncTableIndex, int keyIndex, int pre
 
         // get entry
         u16 modRemoteIndex = smlua_get_integer_field(syncTableIndex, "_remoteIndex");
-        if (modRemoteIndex >= gActiveMods.entryCount) {
-            LOG_ERROR("Failed to find mod");
+        struct Mod* mod = smlua_sync_table_find_mod_by_network_index(modRemoteIndex);
+        if (mod == NULL) {
+            LOG_ERROR("Failed to find mod network ID: %u", modRemoteIndex);
             lua_pop(L, 4);
             return;
         }
-        struct Mod* mod = gActiveMods.entries[modRemoteIndex];
 
         // call hook
         struct Mod* prevActiveMod = gLuaActiveMod;
@@ -278,7 +286,7 @@ static bool smlua_sync_table_send_field(u8 toLocalIndex, int stackIndex, bool al
     }
 
     // send over the network
-    if (!gLuaInitializingScript && modRemoteIndex != SMLUA_LOCAL_MOD_REMOTE_INDEX) {
+    if (!gLuaInitializingScript) {
         if (sUnwoundLntsCount < 2) {
             LOG_ERROR("Sent sync table field packet with an invalid key count: %u", sUnwoundLntsCount);
         } else {
@@ -310,14 +318,11 @@ void smlua_set_sync_table_field_from_network(u64 seq, u16 modRemoteIndex, u16 ln
     lua_State* L = gLuaState;
     LUA_STACK_CHECK_BEGIN(L);
 
-    // figure out entry
-    if (modRemoteIndex >= gActiveMods.entryCount) {
-        LOG_ERROR("Could not find mod list entry for modRemoteIndex: %u", modRemoteIndex);
-        return;
-    }
-    struct Mod* mod = gActiveMods.entries[modRemoteIndex];
+    // Resolve the network ID rather than assuming it is the local array index.
+    struct Mod* mod = smlua_sync_table_find_mod_by_network_index(modRemoteIndex);
     if (mod == NULL) {
-        LOG_ERROR("Could not find mod list entry for modRemoteIndex: %u", modRemoteIndex);
+        // Peers without this Force Mod simply ignore its sync updates.
+        LOG_INFO("Ignoring sync update for unavailable mod network ID: %u", modRemoteIndex);
         return;
     }
 

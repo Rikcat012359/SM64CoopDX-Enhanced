@@ -19,8 +19,6 @@
 #include "pc/debuglog.h"
 #include "pc/djui/djui_console.h"
 
-#define SMLUA_LOCAL_MOD_REMOTE_INDEX 0xFFFF
-
 #define LOG_LUA(...) { \
     if (!gSmLuaSuppressErrors) { \
         printf("[LUA] "); \

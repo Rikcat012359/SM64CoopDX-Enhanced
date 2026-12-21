@@ -203,7 +203,7 @@ static void djui_panel_fmods_apply(struct DjuiBase* caller) {
     if (appliedCount > 0) {
         char message[256] = { 0 };
         snprintf(message, sizeof(message),
-            "%u Fmod(s) ativado(s) localmente. O anfitrião não precisa baixá-los. Para outros jogadores verem os mesmos efeitos, cada cliente precisa do Fmod.", appliedCount);
+            "%u Fmod(s) ativado(s). O anfitrião não precisa baixá-los. Para sincronizar entre clientes, todos precisam do mesmo Fmod na mesma pasta.", (u32)appliedCount);
         djui_popup_create(message, 6);
     } else if (hasActiveDisabledSelection) {
         djui_popup_create("Os Fmods já carregados não podem ser descarregados no meio da partida. A desativação vale na próxima partida.", 6);
