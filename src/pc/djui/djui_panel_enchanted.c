@@ -11,8 +11,8 @@ static void djui_panel_enchanted_on_destroy(UNUSED struct DjuiBase* base) {
 }
 
 void djui_panel_enchanted_create(struct DjuiBase* caller) {
-    djui_theme_set_override(DJUI_THEME_MARIO);
-    struct DjuiThreePanel* panel = djui_panel_menu_create(DLANG(OPTIONS, ENCHANTED), false);
+    djui_theme_set_override(DJUI_THEME_GALAXY);
+    struct DjuiThreePanel* panel = djui_panel_menu_create_coopdx(DLANG(OPTIONS, ENCHANTED), false);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
     djui_button_create(body, "Fmods", DJUI_BUTTON_STYLE_NORMAL, djui_panel_fmods_create);
     djui_button_create(body, "TAB", DJUI_BUTTON_STYLE_NORMAL, djui_panel_tab_settings_create);

@@ -1,5 +1,7 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <limits.h>
 #include <SDL2/SDL.h>
 
 #include "djui.h"
@@ -7,8 +9,11 @@
 #include "djui_panel_playerlist.h"
 #include "djui_panel_modlist.h"
 #include "djui_theme.h"
+#include "djui_unicode.h"
+#include "djui_cursor.h"
 #include "game/level_info.h"
 #include "game/mario_misc.h"
+#include "game/player_palette.h"
 #include "pc/configfile.h"
 #include "pc/network/network.h"
 #include "pc/network/network_player.h"
@@ -38,12 +43,15 @@ static struct DjuiText* djuiTextPingValues[MAX_PLAYERS] = { 0 };
 static struct DjuiButton* djuiCopyButtons[MAX_PLAYERS] = { 0 };
 static struct NetworkPlayer* sPlayersForRows[MAX_PLAYERS] = { 0 };
 static struct DjuiText* djuiTextStatus = NULL;
+static Texture sRecoloredHudIcons[MAX_PLAYERS][16 * 16 * 2];
 
-const u8 sPlayerListSize = 16;
+u8 sPlayerListSize = 16;
 u8 sPageIndex = 0;
-static u8 sPlayer = 0; // all player slots always exist; this switches their visibility on and off if they're connected or not
+static u8 sPlayer = 0;
+static f32 sPlayerRowHeight = 32.0f;
+static u8 sPlayerListStyleApplied = 255;
 
-static struct DjuiTheme* playerlist_get_theme(void) {
+static struct DjuiTheme* playerlist_get_tab_theme(void) {
     u32 themeIndex = configTabColorTheme == 0 ? configDjuiTheme : configTabColorTheme - 1;
     if (themeIndex >= DJUI_THEME_MAX) {
         themeIndex = configDjuiTheme < DJUI_THEME_MAX ? configDjuiTheme : DJUI_THEME_DARK;
@@ -51,15 +59,128 @@ static struct DjuiTheme* playerlist_get_theme(void) {
     return gDjuiThemes[themeIndex];
 }
 
-static void playerlist_append_status(char* buffer, size_t bufferSize, const char* text) {
-    size_t length = strlen(buffer);
-    if (length < bufferSize - 1) {
-        snprintf(buffer + length, bufferSize - length, "%s", text);
+static struct DjuiTheme* playerlist_get_player_theme(void) {
+    if (configTabPlayerColorTheme == 0) {
+        return playerlist_get_tab_theme();
+    }
+    u32 themeIndex = configTabPlayerColorTheme - 1;
+    if (themeIndex >= DJUI_THEME_MAX) { themeIndex = configDjuiTheme; }
+    return gDjuiThemes[themeIndex];
+}
+
+static u32 playerlist_hash_name(const char* value) {
+    u32 hash = 2166136261u;
+    if (value == NULL) { return hash; }
+    while (*value) {
+        hash ^= (u8)*value++;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+static struct DjuiColor playerlist_random_color(const char* key) {
+    u32 hash = playerlist_hash_name(key);
+    struct DjuiColor color = {
+        (u8)(80 + (hash & 0xAF)),
+        (u8)(80 + ((hash >> 8) & 0xAF)),
+        (u8)(80 + ((hash >> 16) & 0xAF)),
+        255
+    };
+    return color;
+}
+
+static void playerlist_colorize_mario_text(char* output, size_t outputSize, const char* input) {
+    static const char* colors[4] = {
+        "\\#ff3030\\", "\\#40e740\\", "\\#40b0ff\\", "\\#ffef40\\"
+    };
+    if (outputSize == 0) { return; }
+    output[0] = '\0';
+    size_t used = 0;
+    u32 colorIndex = 0;
+    const char* cursor = input ? input : "";
+    while (*cursor) {
+        char character[10] = { 0 };
+        djui_unicode_get_char(cursor, character);
+        size_t colorLength = strlen(colors[colorIndex++ % 4]);
+        size_t charLength = strlen(character);
+        if (used + colorLength + charLength + 1 >= outputSize) { break; }
+        memcpy(output + used, colors[(colorIndex - 1) % 4], colorLength);
+        used += colorLength;
+        memcpy(output + used, character, charLength);
+        used += charLength;
+        output[used] = '\0';
+        cursor = djui_unicode_next_char((char*)cursor);
     }
 }
 
+static struct DjuiColor playerlist_get_normal_text_color(const char* key) {
+    struct DjuiTheme* theme = playerlist_get_tab_theme();
+    if (configTabTextColorMode == 1) {
+        return playerlist_random_color(key);
+    }
+    if (configTabTextColorMode == 3) {
+        return (struct DjuiColor){ (u8)configTabTextR, (u8)configTabTextG, (u8)configTabTextB, 255 };
+    }
+    return theme->interactables.textColor;
+}
+
+static void playerlist_set_normal_text(struct DjuiText* text, const char* value) {
+    if (text == NULL) { return; }
+    if (configTabTextColorMode == 2) {
+        char colorized[1024];
+        playerlist_colorize_mario_text(colorized, sizeof(colorized), value);
+        djui_base_set_color(&text->base, 255, 255, 255, 255);
+        djui_text_set_text(text, colorized);
+        return;
+    }
+    struct DjuiColor color = playerlist_get_normal_text_color(value);
+    djui_base_set_color(&text->base, color.r, color.g, color.b, color.a);
+    djui_text_set_text(text, value ? value : "");
+}
+
+static void playerlist_set_player_name(u8 row, struct NetworkPlayer* np, const char* name) {
+    char displayName[MAX_CONFIG_STRING + 40];
+    if (np == gNetworkPlayerServer && configTabHighlightHost) {
+        snprintf(displayName, sizeof(displayName), "%s [HOST]%s", name, np == gNetworkPlayerLocal ? " [VOCÊ]" : "");
+    } else if (np == gNetworkPlayerLocal && configTabHighlightLocalPlayer) {
+        snprintf(displayName, sizeof(displayName), "%s [VOCÊ]", name);
+    } else {
+        snprintf(displayName, sizeof(displayName), "%s", name);
+    }
+
+    if (configTabPlayerTextColorMode == 3) {
+        char colorized[1024];
+        playerlist_colorize_mario_text(colorized, sizeof(colorized), displayName);
+        djui_base_set_color(&djuiTextNames[row]->base, 255, 255, 255, 255);
+        djui_text_set_text(djuiTextNames[row], colorized);
+        return;
+    }
+
+    struct DjuiColor color;
+    switch (configTabPlayerTextColorMode) {
+        case 0: {
+            u8* rgb = network_get_player_text_color(np->localIndex);
+            color = (struct DjuiColor){ rgb[0], rgb[1], rgb[2], 255 };
+            break;
+        }
+        case 1:
+            color = playerlist_get_tab_theme()->interactables.textColor;
+            break;
+        case 2:
+            color = playerlist_random_color(np->name);
+            break;
+        case 4:
+            color = (struct DjuiColor){ (u8)configTabPlayerTextR, (u8)configTabPlayerTextG, (u8)configTabPlayerTextB, 255 };
+            break;
+        default:
+            color = playerlist_get_tab_theme()->interactables.textColor;
+            break;
+    }
+    djui_base_set_color(&djuiTextNames[row]->base, color.r, color.g, color.b, color.a);
+    djui_text_set_text(djuiTextNames[row], displayName);
+}
+
 static const char* playerlist_ping_quality(u32 pingMs) {
-    // These are descriptive latency bands only; no packet-loss metric is available here.
     if (pingMs < 100) { return "latência baixa"; }
     if (pingMs < 200) { return "latência moderada"; }
     return "latência alta";
@@ -70,7 +191,6 @@ static void playerlist_update_status(void) {
 
     char status[256] = { 0 };
     char part[128] = { 0 };
-
     if (configTabShowPlayerCount) {
         u32 connected = network_player_connected_count();
         if (gServerSettings.headlessServer && gNetworkPlayerServer != NULL && gNetworkPlayerServer->connected && connected > 0) {
@@ -99,26 +219,18 @@ static void playerlist_update_status(void) {
         }
     }
 
-    struct DjuiTheme* theme = playerlist_get_theme();
-    djui_base_set_color(&djuiTextStatus->base,
-        theme->interactables.textColor.r,
-        theme->interactables.textColor.g,
-        theme->interactables.textColor.b,
-        255);
-    djui_text_set_text(djuiTextStatus, status);
+    playerlist_set_normal_text(djuiTextStatus, status);
     djui_base_set_visible(&djuiTextStatus->base, status[0] != '\0');
 }
 
 static void playerlist_copy_name(struct DjuiBase* caller) {
     s64 rowIndex = caller->tag;
     if (rowIndex < 0 || rowIndex >= MAX_PLAYERS) { return; }
-
     struct NetworkPlayer* np = sPlayersForRows[rowIndex];
     if (np == NULL || !np->connected) {
         djui_popup_create("Este jogador não está mais conectado.", 2);
         return;
     }
-
     if (SDL_SetClipboardText(np->name) == 0) {
         djui_popup_create("Nome copiado.", 2);
     } else {
@@ -128,12 +240,66 @@ static void playerlist_copy_name(struct DjuiBase* caller) {
     }
 }
 
+static void playerlist_update_icon(u8 row, struct NetworkPlayer* np, u8 charIndex) {
+    struct TextureInfo* info = &gCharacters[charIndex].hudHeadTexture;
+    if (configTabIconMode == 0 || info->texture == NULL || info->format != G_IM_FMT_RGBA ||
+        info->size != G_IM_SIZ_16b || info->width != 16 || info->height != 16) {
+        djuiHeadIconImages[row]->textureInfo.texture = info->texture;
+        return;
+    }
+
+    const u8* source = (const u8*)info->texture;
+    u8* output = (u8*)sRecoloredHudIcons[row];
+    for (u32 pixel = 0; pixel < 16 * 16; pixel++) {
+        u16 raw = ((u16)source[pixel * 2] << 8) | source[pixel * 2 + 1];
+        if ((raw & 1) == 0) {
+            output[pixel * 2] = source[pixel * 2];
+            output[pixel * 2 + 1] = source[pixel * 2 + 1];
+            continue;
+        }
+
+        u8 r = (u8)(((raw >> 11) & 0x1F) * 255 / 31);
+        u8 g = (u8)(((raw >> 6) & 0x1F) * 255 / 31);
+        u8 b = (u8)(((raw >> 1) & 0x1F) * 255 / 31);
+        int bestPart = -1;
+        u32 bestDistance = UINT_MAX;
+        for (int part = 0; part < PLAYER_PART_MAX; part++) {
+            const u8* base = np->palette.parts[part];
+            s32 dr = (s32)r - base[0];
+            s32 dg = (s32)g - base[1];
+            s32 db = (s32)b - base[2];
+            u32 distance = (u32)(dr * dr + dg * dg + db * db);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestPart = part;
+            }
+        }
+
+        if (bestPart >= 0 && bestDistance < 2500) {
+            const u8* base = np->palette.parts[bestPart];
+            const u8* target = np->overridePalette.parts[bestPart];
+            u32 baseLuma = (u32)base[0] + base[1] + base[2];
+            u32 pixelLuma = (u32)r + g + b;
+            if (baseLuma == 0) { baseLuma = 1; }
+            u32 nr = MIN(255, ((u32)target[0] * pixelLuma) / baseLuma);
+            u32 ng = MIN(255, ((u32)target[1] * pixelLuma) / baseLuma);
+            u32 nb = MIN(255, ((u32)target[2] * pixelLuma) / baseLuma);
+            r = (u8)nr; g = (u8)ng; b = (u8)nb;
+        }
+
+        u16 recolored = (u16)(((r * 31 / 255) << 11) |
+                              ((g * 31 / 255) << 6) |
+                              ((b * 31 / 255) << 1) | 1);
+        output[pixel * 2] = (u8)(recolored >> 8);
+        output[pixel * 2 + 1] = (u8)(recolored & 0xFF);
+    }
+    djuiHeadIconImages[row]->textureInfo.texture = (const Texture*)sRecoloredHudIcons[row];
+}
+
 static void playerlist_update_row(u8 i, struct NetworkPlayer* np) {
     u8 charIndex = np->overrideModelIndex;
     char sActNum[16];
     char sPingValue[24];
-    char sPlayerName[MAX_CONFIG_STRING + 32];
-
     if (np->currActNum != 99 && np->currActNum != 0) {
         snprintf(sActNum, sizeof(sActNum), "# %d", np->currActNum);
     } else if (np->currActNum == 0) {
@@ -143,7 +309,7 @@ static void playerlist_update_row(u8 i, struct NetworkPlayer* np) {
     }
 
     if (charIndex >= CT_MAX) { charIndex = 0; }
-    djuiHeadIconImages[i]->textureInfo.texture = gCharacters[charIndex].hudHeadTexture.texture;
+    playerlist_update_icon(i, np, charIndex);
 
     s16 pingValue = np->ping / 150;
     switch (pingValue) {
@@ -155,108 +321,82 @@ static void playerlist_update_row(u8 i, struct NetworkPlayer* np) {
         default: djuiPingImages[i]->textureInfo.texture = texture_ping_empty; break;
     }
 
-    u8 visible = np->connected;
-    if (np == gNetworkPlayerServer && gServerSettings.headlessServer) {
-        visible = false;
-    } else if (sPlayer < sPlayerListSize * sPageIndex) {
-        visible = false;
-        sPlayer++;
-    }
+    bool hiddenServer = (np == gNetworkPlayerServer && gServerSettings.headlessServer);
+    bool inPage = sPlayer >= sPlayerListSize * sPageIndex && sPlayer < sPlayerListSize * (sPageIndex + 1);
+    if (!hiddenServer) { sPlayer++; }
 
     sPlayersForRows[i] = np;
-    djui_base_set_visible(&djuiRow[i]->base, visible);
+    djui_base_set_visible(&djuiRow[i]->base, np->connected && !hiddenServer && inPage);
     djui_base_set_visible(&djuiPingImages[i]->base, configShowPing);
     djui_base_set_visible(&djuiTextPingValues[i]->base, configTabShowNumericPing);
     djui_base_set_visible(&djuiCopyButtons[i]->base, configTabShowCopyButton);
-    djui_base_set_visible(&djuiTextDescriptions[i]->base, configTabShowDescription);
-    djui_base_set_visible(&djuiTextLocations[i]->base, configTabShowLocation);
-    djui_base_set_visible(&djuiTextAct[i]->base, configTabShowAct);
+    djui_base_set_visible(&djuiTextDescriptions[i]->base, configTabShowDescription && configTabStyle != 1);
+    djui_base_set_visible(&djuiTextLocations[i]->base, configTabShowLocation && configTabStyle != 1);
+    djui_base_set_visible(&djuiTextAct[i]->base, configTabShowAct && configTabStyle != 1);
 
-    struct DjuiTheme* theme = playerlist_get_theme();
+    struct DjuiTheme* tabTheme = playerlist_get_tab_theme();
+    struct DjuiTheme* playerTheme = playerlist_get_player_theme();
     bool isHost = configTabHighlightHost && np == gNetworkPlayerServer;
     bool isLocal = configTabHighlightLocalPlayer && np == gNetworkPlayerLocal;
-    struct DjuiColor rowColor = theme->interactables.defaultRectColor;
-    if (isLocal) {
-        rowColor = theme->interactables.hoveredRectColor;
+    struct DjuiColor rowColor = playerTheme->interactables.defaultRectColor;
+    if (configTabStyle == 2) {
+        rowColor = isLocal ? playerTheme->interactables.hoveredRectColor : playerTheme->interactables.cursorDownRectColor;
+    } else if (isLocal) {
+        rowColor = playerTheme->interactables.hoveredRectColor;
     } else if (isHost) {
-        rowColor = theme->interactables.cursorDownRectColor;
+        rowColor = playerTheme->interactables.cursorDownRectColor;
     }
-    djui_base_set_color(&djuiRow[i]->base, rowColor.r, rowColor.g, rowColor.b, isHost || isLocal ? 150 : 90);
-    djui_base_set_border_width(&djuiRow[i]->base, isHost || isLocal ? 2.0f : 0.0f);
-    struct DjuiColor borderColor = isHost ? theme->threePanels.borderColor : theme->interactables.hoveredBorderColor;
+    u8 alpha = configTabStyle == 2 ? 210 : ((isHost || isLocal) ? 150 : 90);
+    djui_base_set_color(&djuiRow[i]->base, rowColor.r, rowColor.g, rowColor.b, alpha);
+    bool emphasized = configTabStyle == 2 || isHost || isLocal;
+    djui_base_set_border_width(&djuiRow[i]->base, emphasized ? (configTabStyle == 2 ? 2.0f : 1.5f) : 0.0f);
+    struct DjuiColor borderColor = isHost ? playerTheme->threePanels.borderColor : playerTheme->interactables.hoveredBorderColor;
     djui_base_set_border_color(&djuiRow[i]->base, borderColor.r, borderColor.g, borderColor.b, 255);
 
-    if (configTabColorizeIcons) {
-        enum PlayerPart part = SHIRT;
-        if (configTabIconColorPart == 1) { part = PANTS; }
-        else if (configTabIconColorPart == 2) { part = CAP; }
-        u8 r = network_player_get_override_palette_color_channel(np, part, 0);
-        u8 g = network_player_get_override_palette_color_channel(np, part, 1);
-        u8 b = network_player_get_override_palette_color_channel(np, part, 2);
-        djui_base_set_color(&djuiHeadIconImages[i]->base, r, g, b, 255);
+    playerlist_set_player_name(i, np, np->name);
+    if (configTabTextColorMode == 2) {
+        char colorizedDescription[1024];
+        playerlist_colorize_mario_text(colorizedDescription, sizeof(colorizedDescription), np->description);
+        djui_base_set_color(&djuiTextDescriptions[i]->base, 255, 255, 255, 255);
+        djui_text_set_text(djuiTextDescriptions[i], colorizedDescription);
     } else {
-        djui_base_set_color(&djuiHeadIconImages[i]->base, 255, 255, 255, 255);
+        playerlist_set_normal_text(djuiTextDescriptions[i], np->description);
     }
 
-    u8* rgb = network_get_player_text_color(np->localIndex);
-    if (np == gNetworkPlayerServer && configTabHighlightHost) {
-        snprintf(sPlayerName, sizeof(sPlayerName), "%s [HOST]%s", np->name,
-            np == gNetworkPlayerLocal ? " [VOCÊ]" : "");
-    } else if (np == gNetworkPlayerLocal && configTabHighlightLocalPlayer) {
-        snprintf(sPlayerName, sizeof(sPlayerName), "%s [VOCÊ]", np->name);
-    } else {
-        snprintf(sPlayerName, sizeof(sPlayerName), "%s", np->name);
-    }
-    djui_base_set_color(&djuiTextNames[i]->base, rgb[0], rgb[1], rgb[2], 255);
-    djui_text_set_text(djuiTextNames[i], sPlayerName);
-
-    djui_base_set_color(&djuiTextDescriptions[i]->base, np->descriptionR, np->descriptionG, np->descriptionB, np->descriptionA);
-    djui_text_set_text(djuiTextDescriptions[i], np->description);
-
-    djui_base_set_color(&djuiTextLocations[i]->base,
-        theme->interactables.textColor.r, theme->interactables.textColor.g, theme->interactables.textColor.b, 255);
-    djui_text_set_text(djuiTextLocations[i],
-        np->overrideLocation[0] == '\0'
-          ? get_level_name(np->currCourseNum, np->currLevelNum, np->currAreaIndex)
-          : np->overrideLocation
-    );
-
-    djui_base_set_color(&djuiTextAct[i]->base,
-        theme->interactables.textColor.r, theme->interactables.textColor.g, theme->interactables.textColor.b, 255);
-    djui_text_set_text(djuiTextAct[i], sActNum);
+    const char* location = np->overrideLocation[0] == '\0'
+        ? get_level_name(np->currCourseNum, np->currLevelNum, np->currAreaIndex)
+        : np->overrideLocation;
+    playerlist_set_normal_text(djuiTextLocations[i], location);
+    playerlist_set_normal_text(djuiTextAct[i], sActNum);
 
     if (np == gNetworkPlayerLocal) {
         snprintf(sPingValue, sizeof(sPingValue), "Local");
     } else {
-        // The existing network diagnostics log reports np->ping / 2 as milliseconds.
         snprintf(sPingValue, sizeof(sPingValue), "%u ms", np->ping / 2);
     }
-    djui_base_set_color(&djuiTextPingValues[i]->base,
-        theme->interactables.textColor.r, theme->interactables.textColor.g, theme->interactables.textColor.b, 255);
-    djui_text_set_text(djuiTextPingValues[i], sPingValue);
+    playerlist_set_normal_text(djuiTextPingValues[i], sPingValue);
+    (void)tabTheme;
 }
 
 void djui_panel_playerlist_on_render_pre(UNUSED struct DjuiBase* base, UNUSED bool* skipRender) {
     if (gDjuiInMainMenu || gNetworkType == NT_NONE) {
-        if (gDjuiPlayerList != NULL) {
-            djui_base_set_visible(&gDjuiPlayerList->base, false);
-        }
-        if (gDjuiModList != NULL) {
-            djui_base_set_visible(&gDjuiModList->base, false);
-        }
+        if (gDjuiPlayerList != NULL) { djui_base_set_visible(&gDjuiPlayerList->base, false); }
+        if (gDjuiModList != NULL) { djui_base_set_visible(&gDjuiModList->base, false); }
         return;
     }
 
     playerlist_update_status();
     s32 j = 0;
     sPlayer = 0;
-
     for (s32 i = 0; i < MAX_PLAYERS; i++) {
         struct NetworkPlayer* np = &gNetworkPlayers[i];
         if (!np->connected) { continue; }
+        if (np == gNetworkPlayerServer && gServerSettings.headlessServer) {
+            sPlayersForRows[j] = NULL;
+            continue;
+        }
         playerlist_update_row(j++, np);
     }
-
     while (j < MAX_PLAYERS) {
         djui_base_set_visible(&djuiRow[j]->base, false);
         sPlayersForRows[j] = NULL;
@@ -264,26 +404,41 @@ void djui_panel_playerlist_on_render_pre(UNUSED struct DjuiBase* base, UNUSED bo
     }
 }
 
-void djui_panel_playerlist_create(UNUSED struct DjuiBase* caller) {
-    f32 bodyHeight = 24 + (sPlayerListSize * 32) + (sPlayerListSize - 1) * 4;
+u8 djui_panel_playerlist_get_page_count(void) {
+    u32 connected = network_player_connected_count();
+    if (gServerSettings.headlessServer && gNetworkPlayerServer != NULL && gNetworkPlayerServer->connected && connected > 0) { connected--; }
+    if (sPlayerListSize == 0) { return 1; }
+    u32 pages = (connected + sPlayerListSize - 1) / sPlayerListSize;
+    return (u8)MAX(1, MIN(pages, 255));
+}
 
+void djui_panel_playerlist_create(UNUSED struct DjuiBase* caller) {
     if (gDjuiPlayerList != NULL) {
         djui_base_destroy(&gDjuiPlayerList->base);
         gDjuiPlayerList = NULL;
     }
 
-    struct DjuiThreePanel* panel = djui_panel_menu_create(DLANG(PLAYER_LIST, PLAYERS), false);
+    sPlayerListSize = configTabStyle == 2 ? 8 : 16;
+    sPlayerRowHeight = configTabStyle == 1 ? 24.0f : (configTabStyle == 2 ? 48.0f : 32.0f);
+    sPlayerListStyleApplied = configTabStyle;
+    sPageIndex = 0;
+    f32 bodyHeight = 24 + (sPlayerListSize * sPlayerRowHeight) + (sPlayerListSize - 1) * 4;
+    struct DjuiThreePanel* panel = djui_panel_menu_create_coopdx(DLANG(PLAYER_LIST, PLAYERS), false);
     djui_three_panel_set_body_size(panel, bodyHeight);
     gDjuiPlayerList = panel;
     panel->base.on_render_pre = djui_panel_playerlist_on_render_pre;
     djui_base_set_alignment(&panel->base, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
     djui_base_set_size_type(&panel->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
     djui_base_set_size(&panel->base, 710, bodyHeight + (32 + 16) + 32 + 32);
+    struct DjuiTheme* tabTheme = playerlist_get_tab_theme();
+    djui_base_set_color(&panel->base, tabTheme->threePanels.rectColor.r, tabTheme->threePanels.rectColor.g,
+        tabTheme->threePanels.rectColor.b, tabTheme->threePanels.rectColor.a);
+    djui_base_set_border_color(&panel->base, tabTheme->threePanels.borderColor.r, tabTheme->threePanels.borderColor.g,
+        tabTheme->threePanels.borderColor.b, tabTheme->threePanels.borderColor.a);
     djui_base_set_visible(&panel->base, false);
 
     struct DjuiBase* body = djui_three_panel_get_body(panel);
     djui_flow_layout_set_margin((struct DjuiFlowLayout*)body, 4);
-
     djuiTextStatus = djui_text_create(body, "");
     djui_base_set_size_type(&djuiTextStatus->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
     djui_base_set_size(&djuiTextStatus->base, 1.0f, 24.0f);
@@ -292,52 +447,53 @@ void djui_panel_playerlist_create(UNUSED struct DjuiBase* caller) {
     for (u8 i = 0; i < MAX_PLAYERS; i++) {
         struct DjuiFlowLayout* row = djui_flow_layout_create(body);
         djui_base_set_size_type(&row->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&row->base, 1.0f, 32.0f);
+        djui_base_set_size(&row->base, 1.0f, sPlayerRowHeight);
         djui_flow_layout_set_flow_direction(row, DJUI_FLOW_DIR_RIGHT);
-        djui_flow_layout_set_margin(row, 4);
+        djui_flow_layout_set_margin(row, configTabStyle == 2 ? 7 : 4);
         djui_base_set_visible(&row->base, false);
         djuiRow[i] = row;
 
         struct DjuiImage* pingImage = djui_image_create(&row->base, texture_ping_empty, 16, 16, G_IM_FMT_RGBA, G_IM_SIZ_16b);
-        djui_base_set_size(&pingImage->base, 32, 32);
+        djui_base_set_size(&pingImage->base, sPlayerRowHeight, sPlayerRowHeight);
         djuiPingImages[i] = pingImage;
 
         struct DjuiImage* headImage = djui_image_create(&row->base, texture_hud_char_mario_head, 16, 16, G_IM_FMT_RGBA, G_IM_SIZ_16b);
-        djui_base_set_size(&headImage->base, 32, 32);
+        f32 headSize = configTabStyle == 2 ? 40.0f : (configTabStyle == 1 ? 24.0f : 32.0f);
+        djui_base_set_size(&headImage->base, headSize, headSize);
         djuiHeadIconImages[i] = headImage;
 
         struct DjuiText* nameText = djui_text_create(&row->base, DLANG(PLAYER_LIST, NAME));
         djui_base_set_size_type(&nameText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&nameText->base, 130, 32.0f);
+        djui_base_set_size(&nameText->base, configTabStyle == 2 ? 180 : (configTabStyle == 1 ? 260 : 130), sPlayerRowHeight);
         djuiTextNames[i] = nameText;
 
         struct DjuiText* descriptionText = djui_text_create(&row->base, "");
         djui_base_set_size_type(&descriptionText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&descriptionText->base, 85, 32.0f);
+        djui_base_set_size(&descriptionText->base, configTabStyle == 2 ? 120 : 85, sPlayerRowHeight);
         djui_text_set_alignment(descriptionText, DJUI_HALIGN_CENTER, DJUI_VALIGN_TOP);
         djuiTextDescriptions[i] = descriptionText;
 
         struct DjuiText* locationText = djui_text_create(&row->base, DLANG(PLAYER_LIST, LOCATION));
         djui_base_set_size_type(&locationText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&locationText->base, 145, 32.0f);
+        djui_base_set_size(&locationText->base, configTabStyle == 2 ? 150 : 145, sPlayerRowHeight);
         djui_text_set_alignment(locationText, DJUI_HALIGN_RIGHT, DJUI_VALIGN_TOP);
         djuiTextLocations[i] = locationText;
 
         struct DjuiText* actText = djui_text_create(&row->base, DLANG(PLAYER_LIST, ACT));
         djui_base_set_size_type(&actText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&actText->base, 50, 32.0f);
+        djui_base_set_size(&actText->base, 50, sPlayerRowHeight);
         djui_text_set_alignment(actText, DJUI_HALIGN_RIGHT, DJUI_VALIGN_TOP);
         djuiTextAct[i] = actText;
 
         struct DjuiText* pingText = djui_text_create(&row->base, "");
         djui_base_set_size_type(&pingText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&pingText->base, 55, 32.0f);
+        djui_base_set_size(&pingText->base, 55, sPlayerRowHeight);
         djui_text_set_alignment(pingText, DJUI_HALIGN_CENTER, DJUI_VALIGN_TOP);
         djuiTextPingValues[i] = pingText;
 
         struct DjuiButton* copyButton = djui_button_create(&row->base, "Copiar", DJUI_BUTTON_STYLE_NORMAL, playerlist_copy_name);
         djui_base_set_size_type(&copyButton->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&copyButton->base, 70, 32);
+        djui_base_set_size(&copyButton->base, 70, sPlayerRowHeight);
         copyButton->base.tag = i;
         djuiCopyButtons[i] = copyButton;
     }
