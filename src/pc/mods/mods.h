@@ -31,6 +31,7 @@ size_t mods_get_network_mod_size(void);
 bool mods_generate_remote_base_path(void);
 void mods_activate(struct Mods* mods);
 u16 mods_apply_force_mods(void);
+u16 mods_get_last_force_mod_apply_failures(void);
 void mods_clear(struct Mods* mods);
 void mods_delete_folder(char* path);
 void mods_refresh_local(void);

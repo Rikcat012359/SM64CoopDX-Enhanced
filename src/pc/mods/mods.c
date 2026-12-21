@@ -22,6 +22,7 @@ struct Mods gRemoteMods = { 0 };
 struct Mods gActiveMods = { 0 };
 
 char gRemoteModsBasePath[SYS_MAX_PATH] = { 0 };
+static u16 sLastForceModApplyFailures = 0;
 
 static u16 mods_get_force_mod_network_index(const char* relativePath) {
     u32 hash = 2166136261u;
@@ -237,6 +238,7 @@ static bool mods_is_active(const struct Mod* mod) {
 }
 
 u16 mods_apply_force_mods(void) {
+    sLastForceModApplyFailures = 0;
     if (gDjuiInMainMenu || gLuaState == NULL) { return 0; }
 
     u16 appliedCount = 0;
@@ -262,7 +264,9 @@ u16 mods_apply_force_mods(void) {
 
         mod_activate(forceMod);
         if (!smlua_load_force_mod_scripts(forceMod)) {
-            LOG_ERROR("Force Mod '%s' was activated but no Lua script completed loading", forceMod->name);
+            LOG_ERROR("Force Mod '%s' was added to the active list, but no Lua entry point completed loading", forceMod->name);
+            sLastForceModApplyFailures++;
+            continue;
         }
         appliedCount++;
     }
@@ -272,6 +276,10 @@ u16 mods_apply_force_mods(void) {
         mod_cache_save();
     }
     return appliedCount;
+}
+
+u16 mods_get_last_force_mod_apply_failures(void) {
+    return sLastForceModApplyFailures;
 }
 
 static void mods_sort(struct Mods* mods) {

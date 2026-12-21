@@ -330,6 +330,7 @@ bool smlua_load_force_mod_scripts(struct Mod* mod) {
     struct Mod* previousDebugMod = gPcDebug.lastModRun;
 
     bool loadedAnyScript = false;
+    bool foundEntryPoint = false;
     gLuaLoadingMod = mod;
     gLuaActiveMod = mod;
     gLuaLastHookMod = mod;
@@ -343,13 +344,18 @@ bool smlua_load_force_mod_scripts(struct Mod* mod) {
             continue;
         }
 
-        // Match the normal SM64CoopDX loader: top-level scripts are entry points;
-        // scripts in subdirectories are loaded through require().
-        if (strchr(file->relativePath, *PATH_SEPARATOR) != NULL ||
-            strchr(file->relativePath, *PATH_SEPARATOR_ALT) != NULL) {
+        // A directory mod runs its root scripts (main.lua and other top-level
+        // files); nested Lua files are dependencies loaded through require().
+        // A standalone .lua Fmod has an "fmods/" prefix in relativePath, so its
+        // separator is part of the mod location, not a nested module path.
+        if (mod->isDirectory &&
+            (strchr(file->relativePath, *PATH_SEPARATOR) != NULL ||
+             strchr(file->relativePath, *PATH_SEPARATOR_ALT) != NULL)) {
             continue;
         }
 
+        foundEntryPoint = true;
+        LOG_INFO("Force Mod entry point: %s", file->relativePath);
         gLuaActiveModFile = file;
         if (!smlua_get_cached_module_result(L, mod, file)) {
             smlua_mark_module_as_loading(L, mod, file);
@@ -374,6 +380,10 @@ bool smlua_load_force_mod_scripts(struct Mod* mod) {
     gLuaLastHookMod = previousLastHookMod;
     gPcDebug.lastModRun = previousDebugMod;
     lua_settop(L, baseTop);
+
+    if (!foundEntryPoint) {
+        LOG_ERROR("Force Mod '%s' has no top-level Lua entry point. A folder Fmod must contain main.lua at its root, or be a standalone .lua file.", mod->name);
+    }
 
     if (loadedAnyScript) {
         // Do not fire the global event: that would re-run callbacks for every

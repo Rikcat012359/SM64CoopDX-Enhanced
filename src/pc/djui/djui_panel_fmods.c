@@ -198,13 +198,24 @@ static void djui_panel_fmods_apply(struct DjuiBase* caller) {
     bool hasActiveDisabledSelection = djui_panel_fmods_has_active_disabled_selection();
     djui_panel_fmods_commit_selections();
     u16 appliedCount = mods_apply_force_mods();
+    u16 failedCount = mods_get_last_force_mod_apply_failures();
     configfile_save(configfile_name());
 
-    if (appliedCount > 0) {
+    if (appliedCount > 0 && failedCount > 0) {
         char message[256] = { 0 };
         snprintf(message, sizeof(message),
-            "%u Fmod(s) ativado(s). O anfitrião não precisa baixá-los. Para sincronizar entre clientes, todos precisam do mesmo Fmod na mesma pasta.", (u32)appliedCount);
+            "%u Fmod(s) executado(s); %u não carregou(aram). Confira se o mod tem main.lua na raiz ou se o arquivo .lua está diretamente em fmods.", (u32)appliedCount, (u32)failedCount);
+        djui_popup_create(message, 7);
+    } else if (appliedCount > 0) {
+        char message[256] = { 0 };
+        snprintf(message, sizeof(message),
+            "%u Fmod(s) executado(s). O host não precisa baixá-los. Para sincronizar entre clientes, todos precisam do mesmo Fmod na mesma pasta.", (u32)appliedCount);
         djui_popup_create(message, 6);
+    } else if (failedCount > 0) {
+        char message[256] = { 0 };
+        snprintf(message, sizeof(message),
+            "%u Fmod(s) selecionado(s), mas nenhum script foi executado. Verifique main.lua na raiz da pasta ou use um arquivo .lua diretamente em fmods.", (u32)failedCount);
+        djui_popup_create(message, 7);
     } else if (hasActiveDisabledSelection) {
         djui_popup_create("Os Fmods já carregados não podem ser descarregados no meio da partida. A desativação vale na próxima partida.", 6);
     } else {
