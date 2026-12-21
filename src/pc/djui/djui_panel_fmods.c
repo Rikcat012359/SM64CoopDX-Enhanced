@@ -107,7 +107,7 @@ static void djui_panel_fmods_exit(UNUSED struct DjuiBase* caller) {
     djui_panel_menu_back(caller);
 }
 
-static void djui_panel_fmods_reload(struct DjuiBase* caller) {
+static void djui_panel_fmods_reload(UNUSED struct DjuiBase* caller) {
     if (!djui_panel_fmods_can_apply()) {
         djui_popup_create("Volte ao menu principal para recarregar os Fmods com segurança.", 4);
         return;
@@ -127,7 +127,6 @@ static void djui_panel_fmods_reload(struct DjuiBase* caller) {
     djui_panel_fmods_add_entries(&sFmodsPaginated->layout->base);
     djui_paginated_calculate_height(sFmodsPaginated);
     djui_popup_create("Lista de Fmods recarregada.", 2);
-    UNUSED caller;
 }
 
 static void djui_panel_fmods_apply(struct DjuiBase* caller) {
