@@ -139,6 +139,7 @@ void djui_panel_host_mods_add_mods(struct DjuiBase* layoutBase) {
     bool foundAny = false;
     for (int i = 0; i < gLocalMods.entryCount; i++) {
         struct Mod* mod = gLocalMods.entries[i];
+        if (mod->isForceMod) { continue; }
         char* category = mod->category != NULL ? mod->category : mod->incompatible;
         if (category != NULL) {
             category = !strcmp(category, "cs") ? "character" : category;
