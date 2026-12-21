@@ -151,7 +151,7 @@ static int smlua_custom_require(lua_State* L) {
     gLuaActiveModFile = file;
     s32 prevTop = lua_gettop(L);
 
-    int rc = smlua_load_script(activeMod, file, activeMod->index, false);
+    int rc = smlua_load_script(activeMod, file, activeMod->networkIndex, false);
 
     if (rc == LUA_OK) {
         smlua_cache_module_result(L, activeMod, file, prevTop);
