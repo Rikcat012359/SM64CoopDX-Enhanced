@@ -444,8 +444,12 @@ void smlua_init(void) {
                 continue;
             }
 
-            // skip loading scripts in subdirectories
-            if (strchr(file->relativePath, *PATH_SEPARATOR) != NULL || strchr(file->relativePath, *PATH_SEPARATOR_ALT) != NULL) {
+            // Directory mods load root entry points directly and use require()
+            // for nested modules. A standalone Fmod .lua file contains the
+            // "fmods/" prefix in its path, which must not make it look nested.
+            if (mod->isDirectory &&
+                (strchr(file->relativePath, *PATH_SEPARATOR) != NULL ||
+                 strchr(file->relativePath, *PATH_SEPARATOR_ALT) != NULL)) {
                 continue;
             }
 
