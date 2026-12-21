@@ -11,3 +11,5 @@ O jogo procura Fmods tanto na pasta gravável `fmods` do usuário quanto nesta p
 Anim-Tester v1.2 é um mod de terceiros, criado por wibblus, e não é distribuído junto com este projeto. Coloque o conteúdo baixado da página oficial nesta pasta e use **Recarregar** no gerenciador Fmods para detectá-lo.
 
 Página oficial: https://mods.sm64coopdx.com/mods/anim-tester.206/
+
+For multiplayer features that must be synchronized with the host, the host must also install and enable the same mod. A client-only Fmod can load locally, but it cannot add server-side Lua handlers to a host that does not have that mod.
