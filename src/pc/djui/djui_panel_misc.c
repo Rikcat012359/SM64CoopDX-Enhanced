@@ -10,12 +10,25 @@
 #include "pc/lua/smlua_hooks.h"
 #include "pc/network/network.h"
 #include "pc/pc_main.h"
+#include "pc/mods/mods.h"
+#include <string.h>
 #include "pc/djui/djui_popup.h"
 #include "djui_panel_fmods.h"
 #include "game/hardcoded.h"
 #if defined(_WIN32)
 #include <windows.h>
 #endif
+
+static bool djui_panel_misc_anim_tester_is_active(void) {
+    for (u16 i = 0; i < gActiveMods.entryCount; ++i) {
+        struct Mod* mod = gActiveMods.entries[i];
+        if (!mod) { continue; }
+        if (strstr(mod->name, "Anim-Tester") || strstr(mod->relativePath, "Anim-Tester")) {
+            return true;
+        }
+    }
+    return false;
+}
 
 static void djui_panel_misc_open_anim_menu(UNUSED struct DjuiBase* caller) {
     struct NetworkPlayer* localPlayer = gNetworkPlayerLocal;
@@ -25,11 +38,15 @@ static void djui_panel_misc_open_anim_menu(UNUSED struct DjuiBase* caller) {
         return;
     }
 
-    // Anim-Tester owns its own HUD and controls. Invoke its original command
-    // rather than duplicating or replacing its Lua interface.
-    if (!smlua_call_chat_command_hook("/anim-test")) {
-        djui_popup_create("Anim-Tester não está carregado. Ative-o em Fmods e entre novamente na sala.", 4);
+    if (!djui_panel_misc_anim_tester_is_active()) {
+        djui_popup_create("Anim-Tester não está ativo. Ative-o em Fmods e entre novamente na sala.", 4);
+        return;
     }
+
+    // Anim-Tester owns its own HUD and controls. Invoke its original command
+    // rather than duplicating or replacing its Lua interface. The hook return
+    // value is the Lua callback's result, not a command-found indicator.
+    smlua_call_chat_command_hook("/anim-test");
 }
 
 static void djui_panel_options_open_user_folder(UNUSED struct DjuiBase* caller) {
