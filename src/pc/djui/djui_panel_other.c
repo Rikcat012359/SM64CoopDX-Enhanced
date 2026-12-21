@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include "sm64.h"
 #include "djui.h"
 #include "djui_panel.h"
@@ -11,6 +12,7 @@
 #include "djui_panel_anim_options.h"
 #include "pc/network/network.h"
 #include "pc/lua/smlua_hooks.h"
+#include "pc/mods/mods.h"
 #include "djui_panel_confirm.h"
 
 static void djui_panel_other_resume(UNUSED struct DjuiBase* caller) {
