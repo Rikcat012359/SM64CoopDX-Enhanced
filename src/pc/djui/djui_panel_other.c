@@ -11,7 +11,7 @@
 #include "djui_panel_anim_options.h"
 #include "pc/network/network.h"
 #include "pc/lua/smlua_hooks.h"
-#include "pc/djui/djui_panel_confirm.h"
+#include "djui_panel_confirm.h"
 
 static void djui_panel_other_resume(UNUSED struct DjuiBase* caller) {
     djui_panel_shutdown();
