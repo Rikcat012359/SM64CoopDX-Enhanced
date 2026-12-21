@@ -8,11 +8,10 @@
 #include "djui_checkbox.h"
 #include "pc/mods/mods.h"
 #include "pc/mods/mods_utils.h"
-#include "pc/lua/smlua.h"
+#include "pc/mods/mod_cache.h"
 #include "pc/network/network.h"
 #include "pc/pc_main.h"
 #include "pc/djui/djui_popup.h"
-#include "data/dynos.c.h"
 
 struct FmodSelection {
     struct Mod* mod;
@@ -130,16 +129,6 @@ static bool djui_panel_fmods_can_apply(void) {
     return gNetworkType == NT_NONE && gDjuiInMainMenu;
 }
 
-static void djui_panel_fmods_apply_runtime(void) {
-    // Rebuild the Lua/DynOS state only from the main menu. Doing this during a
-    // network session would leave already-connected peers on the old mod set.
-    smlua_shutdown();
-    dynos_mod_shutdown();
-    mods_clear(&gActiveMods);
-    mods_activate(&gLocalMods);
-    dynos_gfx_init();
-    smlua_init();
-}
 
 static void djui_panel_fmods_exit(UNUSED struct DjuiBase* caller) {
     // The pending checkbox state is intentionally discarded.
@@ -153,15 +142,11 @@ static void djui_panel_fmods_reload(UNUSED struct DjuiBase* caller) {
         return;
     }
 
-    // Clear active references before mods_refresh_local replaces gLocalMods.
-    smlua_shutdown();
-    dynos_mod_shutdown();
-    mods_clear(&gActiveMods);
+    // Re-scan the folder while no session is active. The normal game
+    // startup path will activate the selected mods when a match begins.
     mods_refresh_local();
     mods_update_selectable();
-    mods_activate(&gLocalMods);
-    dynos_gfx_init();
-    smlua_init();
+    mod_cache_save();
 
     djui_base_destroy_children(&sFmodsPaginated->layout->base);
     djui_panel_fmods_add_entries(&sFmodsPaginated->layout->base);
@@ -181,8 +166,8 @@ static void djui_panel_fmods_apply(struct DjuiBase* caller) {
         }
     }
     mods_update_selectable();
-    djui_panel_fmods_apply_runtime();
-    djui_popup_create("Fmods aplicados.", 2);
+    mod_cache_save();
+    djui_popup_create("Seleção de Fmods salva. Será carregada ao iniciar a próxima partida.", 3);
     djui_panel_menu_back(caller);
 }
 
