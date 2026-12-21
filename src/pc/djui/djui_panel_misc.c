@@ -27,7 +27,7 @@ static void djui_panel_misc_open_anim_menu(UNUSED struct DjuiBase* caller) {
 
     // Anim-Tester owns its own HUD and controls. Invoke its original command
     // rather than duplicating or replacing its Lua interface.
-    if (!smlua_call_chat_command_hook("anim-test")) {
+    if (!smlua_call_chat_command_hook("/anim-test")) {
         djui_popup_create("Anim-Tester não está carregado. Ative-o em Fmods e entre novamente na sala.", 4);
     }
 }
