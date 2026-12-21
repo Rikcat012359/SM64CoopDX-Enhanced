@@ -74,6 +74,10 @@ static bool djui_panel_fmods_in_match(void) {
     return !gDjuiInMainMenu && gLuaState != NULL;
 }
 
+static bool djui_panel_fmods_can_reload(void) {
+    return gDjuiInMainMenu && gNetworkType == NT_NONE && gLuaState == NULL;
+}
+
 static void djui_panel_fmods_commit_selections(void) {
     for (u16 i = 0; i < sFmodSelectionCount; ++i) {
         struct FmodSelection* selection = &sFmodSelections[i];
@@ -168,8 +172,8 @@ static void djui_panel_fmods_exit(UNUSED struct DjuiBase* caller) {
 }
 
 static void djui_panel_fmods_reload(UNUSED struct DjuiBase* caller) {
-    if (djui_panel_fmods_in_match()) {
-        djui_popup_create("Não é possível recarregar Fmods durante uma partida.", 4);
+    if (!djui_panel_fmods_can_reload()) {
+        djui_popup_create("Saia da sala e volte ao menu principal para recarregar os Fmods.", 4);
         return;
     }
 
@@ -228,7 +232,7 @@ void djui_panel_fmods_create(struct DjuiBase* caller) {
             struct DjuiButton* applyButton = djui_button_create(&buttonRow->base, "Aplicar", DJUI_BUTTON_STYLE_NORMAL, djui_panel_fmods_apply);
             djui_base_set_size(&applyButton->base, 0.48f, 48);
             djui_base_set_alignment(&applyButton->base, DJUI_HALIGN_RIGHT, DJUI_VALIGN_CENTER);
-        } else {
+        } else if (djui_panel_fmods_can_reload()) {
             struct DjuiButton* reloadButton = djui_button_create(&buttonRow->base, "Recarregar", DJUI_BUTTON_STYLE_NORMAL, djui_panel_fmods_reload);
             djui_base_set_size(&reloadButton->base, 0.48f, 48);
             djui_base_set_alignment(&reloadButton->base, DJUI_HALIGN_RIGHT, DJUI_VALIGN_CENTER);
