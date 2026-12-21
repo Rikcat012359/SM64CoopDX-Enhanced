@@ -11,6 +11,7 @@
 #include "pc/mods/mod_cache.h"
 #include "pc/network/network.h"
 #include "pc/pc_main.h"
+#include "pc/configfile.h"
 #include "pc/djui/djui_popup.h"
 
 struct FmodSelection {
@@ -166,7 +167,7 @@ static void djui_panel_fmods_apply(struct DjuiBase* caller) {
         }
     }
     mods_update_selectable();
-    mod_cache_save();
+    configfile_save(configfile_name());
     djui_popup_create("Seleção de Fmods salva. Será carregada ao iniciar a próxima partida.", 3);
     djui_panel_menu_back(caller);
 }
