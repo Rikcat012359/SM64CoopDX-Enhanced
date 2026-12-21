@@ -168,7 +168,7 @@ static void djui_panel_fmods_apply(struct DjuiBase* caller) {
     }
     mods_update_selectable();
     configfile_save(configfile_name());
-    djui_popup_create("Seleção de Fmods salva. Será carregada ao iniciar a próxima partida.", 3);
+    djui_popup_create("Fmods salvos para a próxima partida. Para funções sincronizadas, o anfitrião também precisa ter o mesmo mod ativo.", 4);
     djui_panel_menu_back(caller);
 }
 
