@@ -1,4 +1,5 @@
 #include "djui.h"
+#include "pc/configfile.h"
 
 static struct DjuiTheme sDjuiThemeLight = {
     .id = "LIGHT_THEME",
@@ -220,13 +221,139 @@ static struct DjuiTheme sDjuiThemeOdyssey = {
     }
 };
 
+
+static struct DjuiTheme sDjuiThemeLuigi = {
+    .id = "LUIGI_THEME",
+    .name = "LUIGI_THEME",
+    .interactables = {
+        .textColor = { 245, 255, 245, 255 },
+        .disabledTextColor = { 135, 155, 140, 255 },
+        .defaultRectColor = { 28, 135, 57, 255 },
+        .cursorDownRectColor = { 53, 190, 88, 255 },
+        .hoveredRectColor = { 44, 164, 75, 255 },
+        .defaultBorderColor = { 12, 75, 34, 255 },
+        .cursorDownBorderColor = { 190, 255, 200, 255 },
+        .hoveredBorderColor = { 100, 220, 130, 255 }
+    },
+    .threePanels = {
+        .rectColor = { 12, 65, 35, 238 },
+        .borderColor = { 60, 190, 95, 255 }
+    },
+    .panels = { .hudFontHeader = true }
+};
+
+static struct DjuiTheme sDjuiThemePeach = {
+    .id = "PEACH_THEME",
+    .name = "PEACH_THEME",
+    .interactables = {
+        .textColor = { 70, 35, 55, 255 },
+        .disabledTextColor = { 145, 110, 125, 255 },
+        .defaultRectColor = { 255, 205, 220, 255 },
+        .cursorDownRectColor = { 255, 175, 200, 255 },
+        .hoveredRectColor = { 255, 225, 235, 255 },
+        .defaultBorderColor = { 200, 115, 145, 255 },
+        .cursorDownBorderColor = { 220, 80, 135, 255 },
+        .hoveredBorderColor = { 235, 135, 165, 255 }
+    },
+    .threePanels = {
+        .rectColor = { 110, 45, 75, 238 },
+        .borderColor = { 255, 180, 205, 255 }
+    },
+    .panels = { .hudFontHeader = false }
+};
+
+static struct DjuiTheme sDjuiThemeWario = {
+    .id = "WARIO_THEME",
+    .name = "WARIO_THEME",
+    .interactables = {
+        .textColor = { 250, 248, 225, 255 },
+        .disabledTextColor = { 160, 150, 115, 255 },
+        .defaultRectColor = { 115, 75, 160, 255 },
+        .cursorDownRectColor = { 165, 120, 205, 255 },
+        .hoveredRectColor = { 145, 95, 185, 255 },
+        .defaultBorderColor = { 80, 45, 110, 255 },
+        .cursorDownBorderColor = { 255, 220, 55, 255 },
+        .hoveredBorderColor = { 220, 180, 50, 255 }
+    },
+    .threePanels = {
+        .rectColor = { 45, 25, 75, 242 },
+        .borderColor = { 255, 210, 40, 255 }
+    },
+    .panels = { .hudFontHeader = true }
+};
+
+static struct DjuiTheme sDjuiThemeSunshine = {
+    .id = "SUNSHINE_THEME",
+    .name = "SUNSHINE_THEME",
+    .interactables = {
+        .textColor = { 10, 55, 85, 255 },
+        .disabledTextColor = { 100, 125, 140, 255 },
+        .defaultRectColor = { 255, 208, 75, 255 },
+        .cursorDownRectColor = { 255, 164, 65, 255 },
+        .hoveredRectColor = { 255, 225, 125, 255 },
+        .defaultBorderColor = { 195, 115, 20, 255 },
+        .cursorDownBorderColor = { 0, 115, 175, 255 },
+        .hoveredBorderColor = { 30, 150, 205, 255 }
+    },
+    .threePanels = {
+        .rectColor = { 10, 110, 165, 238 },
+        .borderColor = { 255, 205, 75, 255 }
+    },
+    .panels = { .hudFontHeader = false }
+};
+
+static struct DjuiTheme sDjuiThemeGalaxy = {
+    .id = "GALAXY_THEME",
+    .name = "GALAXY_THEME",
+    .interactables = {
+        .textColor = { 245, 245, 255, 255 },
+        .disabledTextColor = { 140, 145, 170, 255 },
+        .defaultRectColor = { 45, 45, 105, 255 },
+        .cursorDownRectColor = { 90, 90, 180, 255 },
+        .hoveredRectColor = { 67, 67, 145, 255 },
+        .defaultBorderColor = { 25, 25, 70, 255 },
+        .cursorDownBorderColor = { 100, 230, 255, 255 },
+        .hoveredBorderColor = { 170, 130, 255, 255 }
+    },
+    .threePanels = {
+        .rectColor = { 9, 14, 45, 242 },
+        .borderColor = { 90, 110, 220, 255 }
+    },
+    .panels = { .hudFontHeader = true }
+};
+
 struct DjuiTheme* gDjuiThemes[] = {
     &sDjuiThemeLight,
     &sDjuiThemeDark,
     &sDjuiThemeFileSelect,
     &sDjuiThemeMario,
-    &sDjuiThemeOdyssey
+    &sDjuiThemeOdyssey,
+    &sDjuiThemeLuigi,
+    &sDjuiThemePeach,
+    &sDjuiThemeWario,
+    &sDjuiThemeSunshine,
+    &sDjuiThemeGalaxy
 };
+
+static s32 sDjuiThemeOverride = -1;
+
+struct DjuiTheme* djui_theme_get_current(void) {
+    s32 themeIndex = sDjuiThemeOverride >= 0 ? sDjuiThemeOverride : (s32)configDjuiTheme;
+    if (themeIndex < 0 || themeIndex >= DJUI_THEME_MAX) {
+        themeIndex = DJUI_THEME_DARK;
+    }
+    return gDjuiThemes[themeIndex];
+}
+
+void djui_theme_set_override(enum DjuiThemeType theme) {
+    if (theme >= 0 && theme < DJUI_THEME_MAX) {
+        sDjuiThemeOverride = theme;
+    }
+}
+
+void djui_theme_clear_override(void) {
+    sDjuiThemeOverride = -1;
+}
 
 struct DjuiColor djui_theme_shade_color(struct DjuiColor color, f32 mult) {
     color.r *= mult;

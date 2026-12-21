@@ -158,6 +158,7 @@ static void djui_panel_fmods_add_entries(struct DjuiBase* layoutBase) {
 
 static void djui_panel_fmods_panel_destroy(struct DjuiBase* base) {
     struct DjuiThreePanel* threePanel = (struct DjuiThreePanel*)base;
+    djui_theme_clear_override();
     djui_panel_fmods_release_selections();
     mods_update_selectable();
     sFmodsPaginated = NULL;
@@ -226,7 +227,8 @@ static void djui_panel_fmods_apply(struct DjuiBase* caller) {
 }
 
 void djui_panel_fmods_create(struct DjuiBase* caller) {
-    struct DjuiThreePanel* panel = djui_panel_menu_create("Fmods", true);
+    djui_theme_set_override(DJUI_THEME_MARIO);
+    struct DjuiThreePanel* panel = djui_panel_menu_create(DLANG(OPTIONS, ENCHANTED), true);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
     {
         sFmodsPaginated = djui_paginated_create(body, 8);

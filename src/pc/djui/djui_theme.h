@@ -10,6 +10,11 @@ enum DjuiThemeType {
     DJUI_THEME_FILE_SELECT,
     DJUI_THEME_MARIO,
     DJUI_THEME_ODYSSEY,
+    DJUI_THEME_LUIGI,
+    DJUI_THEME_PEACH,
+    DJUI_THEME_WARIO,
+    DJUI_THEME_SUNSHINE,
+    DJUI_THEME_GALAXY,
     DJUI_THEME_MAX
 };
 
@@ -46,4 +51,7 @@ struct DjuiTheme {
 extern struct DjuiTheme* gDjuiThemes[];
 
 struct DjuiColor djui_theme_shade_color(struct DjuiColor color, f32 mult);
+struct DjuiTheme* djui_theme_get_current(void);
+void djui_theme_set_override(enum DjuiThemeType theme);
+void djui_theme_clear_override(void);
 void djui_themes_init(void);

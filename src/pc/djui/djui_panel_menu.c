@@ -61,7 +61,7 @@ void djui_panel_menu_back(UNUSED struct DjuiBase* base) {
 
 struct DjuiThreePanel* djui_panel_menu_create(char* headerText, bool forcedLeftSide) {
     struct DjuiThreePanel* panel = djui_three_panel_create(&gDjuiRoot->base, 64, 0, 0);
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     struct DjuiThreePanelTheme three = theme->threePanels;
     bool center = !forcedLeftSide && configDjuiThemeCenter;
     f32 widthMultiplier = center ? DJUI_THEME_CENTERED_WIDTH : 1.0f;
@@ -75,7 +75,7 @@ struct DjuiThreePanel* djui_panel_menu_create(char* headerText, bool forcedLeftS
     djui_base_set_border_width(&panel->base, 8);
     djui_base_set_padding(&panel->base, 16, 16, 16, 16);
     {
-        bool hudFontHeader = gDjuiThemes[configDjuiTheme]->panels.hudFontHeader;
+        bool hudFontHeader = djui_theme_get_current()->panels.hudFontHeader;
         if (!hudFontHeader) { generate_rainbow_text(headerText); }
         struct DjuiText* header = djui_text_create(&panel->base, hudFontHeader ? headerText : sRainbowText);
         djui_base_set_size_type(&header->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
