@@ -35,6 +35,10 @@ jobs:
             python3
             zip
 
+      - name: Verify network version
+        run: |
+          grep -q '#define SM64COOPDX_VERSION "v1.5.1"' src/pc/network/version.h
+
       - name: Build the game
         run: make -j$(nproc)
 
