@@ -226,7 +226,7 @@ static void djui_panel_fmods_apply(struct DjuiBase* caller) {
 }
 
 void djui_panel_fmods_create(struct DjuiBase* caller) {
-    struct DjuiThreePanel* panel = djui_panel_menu_create("Fmods", true);
+    struct DjuiThreePanel* panel = djui_panel_menu_create_coopdx("Fmods", true);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
     {
         sFmodsPaginated = djui_paginated_create(body, 8);

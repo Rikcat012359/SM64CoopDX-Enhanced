@@ -97,7 +97,18 @@ bool         configTabShowAct               = true;
 bool         configTabColorizeIcons         = true;
 bool         configTabShowCopyButton        = true;
 unsigned int configTabColorTheme             = 0; // 0 follows the selected DJUI theme
-unsigned int configTabIconColorPart          = 0; // 0 shirt, 1 pants, 2 cap
+unsigned int configTabIconColorPart          = 0; // legacy option retained for old configs
+unsigned int configTabStyle                 = 0; // classic, compact, cards
+unsigned int configTabPlayerColorTheme      = 0; // follows Cor do TAB
+unsigned int configTabIconMode              = 1; // per-part palette remapping
+unsigned int configTabTextColorMode         = 0; // theme, random, Mario, custom
+unsigned int configTabPlayerTextColorMode   = 0; // per-player, theme, random, Mario, custom
+unsigned int configTabTextR                 = 245;
+unsigned int configTabTextG                 = 245;
+unsigned int configTabTextB                 = 255;
+unsigned int configTabPlayerTextR           = 245;
+unsigned int configTabPlayerTextG           = 245;
+unsigned int configTabPlayerTextB           = 255;
 enum RefreshRateMode configFramerateMode          = RRM_AUTO;
 unsigned int configFrameLimit                     = 60;
 unsigned int configInterpolationMode              = 1;
@@ -284,6 +295,17 @@ static const struct ConfigOption options[] = {
     {.name = "tab_show_copy_button",            .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowCopyButton},
     {.name = "tab_color_theme",                .type = CONFIG_TYPE_UINT, .uintValue = &configTabColorTheme},
     {.name = "tab_icon_color_part",            .type = CONFIG_TYPE_UINT, .uintValue = &configTabIconColorPart},
+    {.name = "tab_style",                     .type = CONFIG_TYPE_UINT, .uintValue = &configTabStyle},
+    {.name = "tab_player_color_theme",         .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerColorTheme},
+    {.name = "tab_icon_mode",                  .type = CONFIG_TYPE_UINT, .uintValue = &configTabIconMode},
+    {.name = "tab_text_color_mode",            .type = CONFIG_TYPE_UINT, .uintValue = &configTabTextColorMode},
+    {.name = "tab_player_text_color_mode",     .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerTextColorMode},
+    {.name = "tab_text_r",                     .type = CONFIG_TYPE_UINT, .uintValue = &configTabTextR},
+    {.name = "tab_text_g",                     .type = CONFIG_TYPE_UINT, .uintValue = &configTabTextG},
+    {.name = "tab_text_b",                     .type = CONFIG_TYPE_UINT, .uintValue = &configTabTextB},
+    {.name = "tab_player_text_r",              .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerTextR},
+    {.name = "tab_player_text_g",              .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerTextG},
+    {.name = "tab_player_text_b",              .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerTextB},
     {.name = "framerate_mode",                 .type = CONFIG_TYPE_UINT, .uintValue = &configFramerateMode},
     {.name = "frame_limit",                    .type = CONFIG_TYPE_UINT, .uintValue = &configFrameLimit},
     {.name = "interpolation_mode",             .type = CONFIG_TYPE_UINT, .uintValue = &configInterpolationMode},
@@ -850,6 +872,18 @@ NEXT_OPTION:
     if (configDjuiTheme >= DJUI_THEME_MAX) { configDjuiTheme = 0; }
     if (configTabColorTheme > DJUI_THEME_MAX) { configTabColorTheme = 0; }
     if (configTabIconColorPart > 2) { configTabIconColorPart = 0; }
+    if (configTabStyle > 2) { configTabStyle = 0; }
+    if (configTabPlayerColorTheme > DJUI_THEME_MAX) { configTabPlayerColorTheme = 0; }
+    if (configTabIconMode > 1) { configTabIconMode = 1; }
+    if (configTabTextColorMode > 3) { configTabTextColorMode = 0; }
+    if (configTabPlayerTextColorMode > 4) { configTabPlayerTextColorMode = 0; }
+    if (configTabTextR > 255) { configTabTextR = 255; }
+    if (configTabTextG > 255) { configTabTextG = 255; }
+    if (configTabTextB > 255) { configTabTextB = 255; }
+    if (configTabPlayerTextR > 255) { configTabPlayerTextR = 255; }
+    if (configTabPlayerTextG > 255) { configTabPlayerTextG = 255; }
+    if (configTabPlayerTextB > 255) { configTabPlayerTextB = 255; }
+
     if (configDjuiScale >= 5) { configDjuiScale = 0; }
 
     if (gCLIOpts.fullscreen == 1) {

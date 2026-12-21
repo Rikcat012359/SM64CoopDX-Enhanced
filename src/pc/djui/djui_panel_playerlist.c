@@ -186,6 +186,13 @@ static const char* playerlist_ping_quality(u32 pingMs) {
     return "latência alta";
 }
 
+static void playerlist_append_status(char* buffer, size_t bufferSize, const char* text) {
+    size_t length = strlen(buffer);
+    if (length < bufferSize - 1) {
+        snprintf(buffer + length, bufferSize - length, "%s", text);
+    }
+}
+
 static void playerlist_update_status(void) {
     if (djuiTextStatus == NULL) { return; }
 
@@ -220,6 +227,7 @@ static void playerlist_update_status(void) {
     }
 
     playerlist_set_normal_text(djuiTextStatus, status);
+    djui_panel_modlist_apply_tab_theme(playerlist_get_tab_theme());
     djui_base_set_visible(&djuiTextStatus->base, status[0] != '\0');
 }
 
