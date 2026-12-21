@@ -46,6 +46,7 @@ void djui_panel_other_create(struct DjuiBase* caller) {
     {
         djui_button_create(body, "Opções de Anim", DJUI_BUTTON_STYLE_NORMAL, djui_panel_anim_options_create);
 
+        if (!gDjuiInMainMenu) {
         struct DjuiRect* rect1 = djui_rect_container_create(body, 64);
         {
             djui_button_left_create(&rect1->base, DLANG(PAUSE, PLAYER), DJUI_BUTTON_STYLE_NORMAL, djui_panel_player_create);
@@ -96,6 +97,8 @@ void djui_panel_other_create(struct DjuiBase* caller) {
             djui_button_create(body, DLANG(PAUSE, STOP_HOSTING), DJUI_BUTTON_STYLE_BACK, djui_panel_other_quit);
         } else {
             djui_button_create(body, DLANG(PAUSE, DISCONNECT), DJUI_BUTTON_STYLE_BACK, djui_panel_other_quit);
+        }
+
         }
 
         djui_button_create(body, DLANG(MENU, BACK), DJUI_BUTTON_STYLE_BACK, djui_panel_menu_back);
