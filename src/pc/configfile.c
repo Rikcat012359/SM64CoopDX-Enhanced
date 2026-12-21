@@ -86,6 +86,18 @@ enum GraphicsBackend configGraphicsBackend        = GAPI_GL;
 unsigned int configFiltering                      = 2; // 0 = Nearest, 1 = Bilinear, 2 = Trilinear
 bool         configShowFPS                        = false;
 bool         configShowPing                       = false;
+bool         configTabShowNumericPing       = true;
+bool         configTabShowPlayerCount       = true;
+bool         configTabShowConnectionState   = true;
+bool         configTabHighlightHost         = true;
+bool         configTabHighlightLocalPlayer  = true;
+bool         configTabShowDescription       = true;
+bool         configTabShowLocation          = true;
+bool         configTabShowAct               = true;
+bool         configTabColorizeIcons         = true;
+bool         configTabShowCopyButton        = true;
+unsigned int configTabColorTheme             = 0; // 0 follows the selected DJUI theme
+unsigned int configTabIconColorPart          = 0; // 0 shirt, 1 pants, 2 cap
 enum RefreshRateMode configFramerateMode          = RRM_AUTO;
 unsigned int configFrameLimit                     = 60;
 unsigned int configInterpolationMode              = 1;
@@ -260,6 +272,18 @@ static const struct ConfigOption options[] = {
     {.name = "texture_filtering",              .type = CONFIG_TYPE_UINT, .uintValue = &configFiltering},
     {.name = "show_fps",                       .type = CONFIG_TYPE_BOOL, .boolValue = &configShowFPS},
     {.name = "show_ping",                      .type = CONFIG_TYPE_BOOL, .boolValue = &configShowPing},
+    {.name = "tab_show_numeric_ping",         .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowNumericPing},
+    {.name = "tab_show_player_count",         .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowPlayerCount},
+    {.name = "tab_show_connection_state",     .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowConnectionState},
+    {.name = "tab_highlight_host",            .type = CONFIG_TYPE_BOOL, .boolValue = &configTabHighlightHost},
+    {.name = "tab_highlight_local_player",    .type = CONFIG_TYPE_BOOL, .boolValue = &configTabHighlightLocalPlayer},
+    {.name = "tab_show_description",          .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowDescription},
+    {.name = "tab_show_location",             .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowLocation},
+    {.name = "tab_show_act",                  .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowAct},
+    {.name = "tab_colorize_icons",             .type = CONFIG_TYPE_BOOL, .boolValue = &configTabColorizeIcons},
+    {.name = "tab_show_copy_button",            .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowCopyButton},
+    {.name = "tab_color_theme",                .type = CONFIG_TYPE_UINT, .uintValue = &configTabColorTheme},
+    {.name = "tab_icon_color_part",            .type = CONFIG_TYPE_UINT, .uintValue = &configTabIconColorPart},
     {.name = "framerate_mode",                 .type = CONFIG_TYPE_UINT, .uintValue = &configFramerateMode},
     {.name = "frame_limit",                    .type = CONFIG_TYPE_UINT, .uintValue = &configFrameLimit},
     {.name = "interpolation_mode",             .type = CONFIG_TYPE_UINT, .uintValue = &configInterpolationMode},
@@ -824,6 +848,8 @@ NEXT_OPTION:
     if (configPlayerModel >= CT_MAX) { configPlayerModel = 0; }
 
     if (configDjuiTheme >= DJUI_THEME_MAX) { configDjuiTheme = 0; }
+    if (configTabColorTheme > DJUI_THEME_MAX) { configTabColorTheme = 0; }
+    if (configTabIconColorPart > 2) { configTabIconColorPart = 0; }
     if (configDjuiScale >= 5) { configDjuiScale = 0; }
 
     if (gCLIOpts.fullscreen == 1) {
