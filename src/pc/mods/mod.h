@@ -41,6 +41,7 @@ struct Mod {
     u16 fileCount;
     u16 fileCapacity;
     bool isDirectory;
+    bool isForceMod;
     bool enabled;
     bool selectable;
     bool renderBehindHud;
