@@ -16,7 +16,9 @@
 
 struct FmodSelection {
     struct Mod* mod;
+    struct DjuiCheckbox* checkbox;
     bool enabled;
+    bool originalEnabled;
 };
 
 static struct FmodSelection* sFmodSelections = NULL;
@@ -39,6 +41,36 @@ static bool djui_panel_fmods_has_anim_tester(void) {
         }
     }
     return false;
+}
+
+static void djui_panel_fmods_update_preview(void) {
+    // Preview compatibility against the pending selection without committing
+    // the actual enabled flags until the user presses Apply.
+    for (u16 i = 0; i < gLocalMods.entryCount; ++i) {
+        struct Mod* mod = gLocalMods.entries[i];
+        if (!mod || !mod->isForceMod) { continue; }
+        for (u16 j = 0; j < sFmodSelectionCount; ++j) {
+            if (sFmodSelections[j].mod == mod) {
+                mod->enabled = sFmodSelections[j].enabled;
+                break;
+            }
+        }
+    }
+
+    mods_update_selectable();
+
+    for (u16 i = 0; i < sFmodSelectionCount; ++i) {
+        struct FmodSelection* selection = &sFmodSelections[i];
+        if (!selection->mod) { continue; }
+        if (selection->checkbox) {
+            djui_base_set_enabled(&selection->checkbox->base, selection->mod->selectable);
+        }
+        selection->mod->enabled = selection->originalEnabled;
+    }
+}
+
+static void djui_panel_fmods_checkbox_changed(UNUSED struct DjuiBase* base) {
+    djui_panel_fmods_update_preview();
 }
 
 static void djui_panel_fmods_add_entries(struct DjuiBase* layoutBase) {
@@ -66,7 +98,11 @@ static void djui_panel_fmods_add_entries(struct DjuiBase* layoutBase) {
 
             sFmodSelections[selectionIndex].mod = mod;
             sFmodSelections[selectionIndex].enabled = mod->enabled;
-            djui_checkbox_create(layoutBase, mod->name, &sFmodSelections[selectionIndex].enabled, NULL);
+            sFmodSelections[selectionIndex].originalEnabled = mod->enabled;
+            sFmodSelections[selectionIndex].checkbox = djui_checkbox_create(
+                layoutBase, mod->name, &sFmodSelections[selectionIndex].enabled,
+                djui_panel_fmods_checkbox_changed);
+            sFmodSelections[selectionIndex].checkbox->base.tag = selectionIndex;
             selectionIndex++;
         }
     } else {
@@ -78,11 +114,14 @@ static void djui_panel_fmods_add_entries(struct DjuiBase* layoutBase) {
         struct DjuiCheckbox* missing = djui_checkbox_create(layoutBase, "Anim-Tester (não instalado)", &sMissingAnimTesterValue, NULL);
         djui_base_set_enabled(&missing->base, false);
     }
+
+    djui_panel_fmods_update_preview();
 }
 
 static void djui_panel_fmods_panel_destroy(struct DjuiBase* base) {
     struct DjuiThreePanel* threePanel = (struct DjuiThreePanel*)base;
     djui_panel_fmods_release_selections();
+    mods_update_selectable();
     sFmodsPaginated = NULL;
     free(threePanel);
 }
@@ -104,6 +143,7 @@ static void djui_panel_fmods_apply_runtime(void) {
 
 static void djui_panel_fmods_exit(UNUSED struct DjuiBase* caller) {
     // The pending checkbox state is intentionally discarded.
+    mods_update_selectable();
     djui_panel_menu_back(caller);
 }
 
