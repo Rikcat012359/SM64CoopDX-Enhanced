@@ -39,7 +39,7 @@ static void djui_panel_misc_open_anim_menu(UNUSED struct DjuiBase* caller) {
     }
 
     if (!djui_panel_misc_anim_tester_is_active()) {
-        djui_popup_create("Anim-Tester não está ativo. Ative-o em Fmods e entre novamente na sala.", 4);
+        djui_popup_create("Anim-Tester não está ativo. Ative-o em Fmods e aperte Aplicar.", 4);
         return;
     }
 

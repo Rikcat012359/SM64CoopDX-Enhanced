@@ -325,6 +325,7 @@ bool smlua_load_force_mod_scripts(struct Mod* mod) {
     s32 baseTop = lua_gettop(L);
     struct Mod* previousLoadingMod = gLuaLoadingMod;
     struct Mod* previousActiveMod = gLuaActiveMod;
+    struct ModFile* previousActiveModFile = gLuaActiveModFile;
     struct Mod* previousLastHookMod = gLuaLastHookMod;
     struct Mod* previousDebugMod = gPcDebug.lastModRun;
 
@@ -368,7 +369,7 @@ bool smlua_load_force_mod_scripts(struct Mod* mod) {
     }
 
     gLuaActiveMod = previousActiveMod;
-    gLuaActiveModFile = NULL;
+    gLuaActiveModFile = previousActiveModFile;
     gLuaLoadingMod = previousLoadingMod;
     gLuaLastHookMod = previousLastHookMod;
     gPcDebug.lastModRun = previousDebugMod;
