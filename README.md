@@ -20,3 +20,9 @@ The wiki is made using GitHub's wiki feature, you can go to the wiki tab or clic
 
 ## Community
 We have an official Discord server open to the public [here](https://discord.gg/TJVKHS4).
+
+## Enhanced stable branch
+
+The `windows-1.5.1` branch is based on the official SM64CoopDX **v1.5.1** source and currently produces a **Windows** build only.
+
+Multiplayer compatibility still depends on the network protocol supported by the room. This branch does not claim to bridge incompatible versions such as 1.4, 1.5.1, and 1.6 in one executable.
