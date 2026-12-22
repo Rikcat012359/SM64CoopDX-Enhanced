@@ -325,7 +325,7 @@ void network_receive_lua_custom_bytestring(struct Packet* p) {
         LOG_ERROR("Received malformed lua custom bytestring packet");
         return;
     }
-    sBytestring[bytestringLength] = '\\0';
+    sBytestring[bytestringLength] = '\0';
     network_handle_anim_test_payload(p, (u8 *)sBytestring, bytestringLength, bytestringOffset, false);
 
     if (!L) {
