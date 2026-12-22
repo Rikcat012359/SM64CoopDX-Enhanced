@@ -116,11 +116,20 @@ static void coopnet_show_join_error(const char* message) {
     }
 }
 
+static void coopnet_fail_join(const char* message) {
+    bool restoreJoinPanel = gDjuiPanelJoinMessageVisible;
+    network_shutdown(false, false, false, false);
+    if (restoreJoinPanel) {
+        djui_panel_join_message_error((char*)message);
+    } else {
+        djui_popup_create((char*)message, 2);
+    }
+}
+
 static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
     switch (error) {
         case MERR_COOPNET_VERSION:
-            coopnet_show_join_error(DLANG(NOTIF, COOPNET_VERSION));
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, COOPNET_VERSION));
             break;
         case MERR_PEER_FAILED:
             {
@@ -137,20 +146,16 @@ static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
             }
             break;
         case MERR_LOBBY_NOT_FOUND:
-            coopnet_show_join_error(DLANG(NOTIF, LOBBY_NOT_FOUND));
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, LOBBY_NOT_FOUND));
             break;
         case MERR_LOBBY_JOIN_FULL:
-            coopnet_show_join_error(DLANG(NOTIF, DISCONNECT_FULL));
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, DISCONNECT_FULL));
             break;
         case MERR_LOBBY_JOIN_FAILED:
-            coopnet_show_join_error(DLANG(NOTIF, LOBBY_JOIN_FAILED));
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, LOBBY_JOIN_FAILED));
             break;
         case MERR_LOBBY_PASSWORD_INCORRECT:
-            coopnet_show_join_error(DLANG(NOTIF, LOBBY_PASSWORD_INCORRECT));
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, LOBBY_PASSWORD_INCORRECT));
             break;
         case MERR_NONE:
         case MERR_MAX:
