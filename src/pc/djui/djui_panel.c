@@ -3,7 +3,9 @@
 #include "djui_panel_main.h"
 #include "djui_panel_pause.h"
 #include "djui_panel_join_message.h"
+#ifdef COOPNET
 #include "djui_panel_join_lobbies.h"
+#endif
 #include "pc/debuglog.h"
 #include "pc/utils/misc.h"
 #include "sounds.h"
@@ -138,7 +140,9 @@ void djui_panel_back(void) {
 }
 
 void djui_panel_update(void) {
+#ifdef COOPNET
     djui_panel_join_lobbies_update();
+#endif
     if (sPanelList == NULL) { return; }
     if (sPanelList->base == NULL) { return; }
     if (sPanelList->base->elem.height == 0) { return; }
