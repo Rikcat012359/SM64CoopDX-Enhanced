@@ -11,6 +11,7 @@
 #include "pc/djui/djui_panel.h"
 #include "pc/djui/djui_hud_utils.h"
 #include "pc/djui/djui_panel_main.h"
+#include "pc/djui/djui_panel_join_message.h"
 #include "pc/utils/misc.h"
 #include "pc/lua/smlua.h"
 #include "pc/lua/utils/smlua_model_utils.h"
