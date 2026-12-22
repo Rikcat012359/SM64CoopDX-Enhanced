@@ -194,7 +194,11 @@ static void djui_panel_join_lobbies_watch_toggle(UNUSED struct DjuiBase* caller)
 }
 
 static void djui_panel_join_lobbies_watch_button_create(void) {
-    if (!sLobbyBody || sRoomWatchButton) { return; }
+    if (!sLobbyBody) { return; }
+    if (sRoomWatchButton) {
+        djui_base_set_visible(&sRoomWatchButton->base, true);
+        return;
+    }
 
     struct DjuiRect* row = djui_rect_container_create(sLobbyBody, 64);
     sRoomWatchButton = djui_button_create(&row->base, "Aviso de sala: Desativado",
