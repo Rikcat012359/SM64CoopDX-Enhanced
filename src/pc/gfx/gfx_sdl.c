@@ -12,6 +12,8 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <shellapi.h>
+#include <SDL2/SDL_syswm.h>
 #endif
 
 #if FOR_WINDOWS
@@ -59,6 +61,10 @@
 #endif
 
 static SDL_Window *wnd;
+#if defined(_WIN32)
+static HWND sNotificationWindow = NULL;
+static bool sNotificationIconAdded = false;
+#endif
 static SDL_GLContext ctx = NULL;
 
 static kb_callback_t kb_key_down = NULL;
@@ -345,7 +351,57 @@ static void gfx_sdl_reset_window_title(void) {
     SDL_SetWindowTitle(wnd, TITLE);
 }
 
+void gfx_sdl_show_notification(const char* title, const char* message) {
+#if defined(_WIN32)
+    if (!wnd) { return; }
+
+    SDL_SysWMinfo wmInfo;
+    SDL_VERSION(&wmInfo.version);
+    if (!SDL_GetWindowWMInfo(wnd, &wmInfo)) { return; }
+    sNotificationWindow = wmInfo.info.win.window;
+
+    NOTIFYICONDATAA notification = { 0 };
+    notification.cbSize = sizeof(notification);
+    notification.hWnd = sNotificationWindow;
+    notification.uID = 1;
+
+    if (!sNotificationIconAdded) {
+        notification.uFlags = NIF_ICON | NIF_TIP;
+        notification.hIcon = LoadIcon(NULL, IDI_APPLICATION);
+        snprintf(notification.szTip, sizeof(notification.szTip), "%s", "SM64CoopDX Enhanced");
+        if (!Shell_NotifyIconA(NIM_ADD, &notification)) { return; }
+        sNotificationIconAdded = true;
+    }
+
+    notification.uFlags = NIF_INFO;
+    notification.dwInfoFlags = NIIF_INFO;
+    notification.uTimeout = 5000;
+    snprintf(notification.szInfoTitle, sizeof(notification.szInfoTitle), "%s",
+        title ? title : "SM64CoopDX Enhanced");
+    snprintf(notification.szInfo, sizeof(notification.szInfo), "%s",
+        message ? message : "Uma sala foi criada.");
+    Shell_NotifyIconA(NIM_MODIFY, &notification);
+#else
+    (void)title;
+    (void)message;
+#endif
+}
+
+static void gfx_sdl_remove_notification_icon(void) {
+#if defined(_WIN32)
+    if (!sNotificationIconAdded || !sNotificationWindow) { return; }
+    NOTIFYICONDATAA notification = { 0 };
+    notification.cbSize = sizeof(notification);
+    notification.hWnd = sNotificationWindow;
+    notification.uID = 1;
+    Shell_NotifyIconA(NIM_DELETE, &notification);
+    sNotificationIconAdded = false;
+    sNotificationWindow = NULL;
+#endif
+}
+
 static void gfx_sdl_shutdown(void) {
+    gfx_sdl_remove_notification_icon();
     if (SDL_WasInit(0)) {
         if (ctx) { SDL_GL_DeleteContext(ctx); ctx = NULL; }
         if (wnd) { SDL_DestroyWindow(wnd); wnd = NULL; }

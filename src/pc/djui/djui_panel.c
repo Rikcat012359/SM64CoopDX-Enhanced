@@ -3,6 +3,7 @@
 #include "djui_panel_main.h"
 #include "djui_panel_pause.h"
 #include "djui_panel_join_message.h"
+#include "djui_panel_join_lobbies.h"
 #include "pc/debuglog.h"
 #include "pc/utils/misc.h"
 #include "sounds.h"
@@ -137,6 +138,7 @@ void djui_panel_back(void) {
 }
 
 void djui_panel_update(void) {
+    djui_panel_join_lobbies_update();
     if (sPanelList == NULL) { return; }
     if (sPanelList->base == NULL) { return; }
     if (sPanelList->base->elem.height == 0) { return; }
