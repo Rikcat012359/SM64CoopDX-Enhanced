@@ -123,7 +123,7 @@ bool network_player_anim_test_active(u8 localIndex) {
     // Keep the ordinary visibility/fade logic active when a remote player is
     // in another area or is still fading into the local area.
     if (localIndex != 0) {
-        if (!np->connected || !np->currAreaSyncValid || np->fadeOpacity < 32
+        if (!np->connected || !np->currAreaSyncValid
             || !gNetworkAreaLoaded || gNetworkPlayerLocal == NULL
             || np->currCourseNum != gNetworkPlayerLocal->currCourseNum
             || np->currActNum != gNetworkPlayerLocal->currActNum
