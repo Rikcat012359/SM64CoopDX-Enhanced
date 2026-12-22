@@ -270,7 +270,16 @@ void bhv_mario_update(void) {
 
     smlua_call_event_hooks(HOOK_BEFORE_MARIO_UPDATE, gMarioState);
 
-    u32 particleFlags = execute_mario_action(gCurrentObject);
+    // Anim-Tester uses a stable native action (ACT_IDLE), so peers without the
+    // Fmod never receive an unknown dynamically allocated Lua action. While
+    // active, preserve the synchronized pose instead of executing idle again.
+    bool animTesterActive = network_player_anim_test_active((u8)stateIndex);
+    u32 particleFlags = 0;
+    if (animTesterActive) {
+        gMarioState->particleFlags = 0;
+    } else {
+        particleFlags = execute_mario_action(gCurrentObject);
+    }
     smlua_call_event_hooks(HOOK_MARIO_UPDATE, gMarioState);
     particleFlags |= gMarioState->particleFlags;
     gCurrentObject->oMarioParticleFlags = particleFlags;
@@ -288,6 +297,7 @@ void bhv_mario_update(void) {
     }
 
     update_character_anim_offset(gMarioState);
+    network_player_apply_anim_test(gMarioState);
 
     // reset mario state to the local player
     gInteractionInvulnerable = false;

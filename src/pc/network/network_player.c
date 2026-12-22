@@ -15,6 +15,7 @@
 #ifdef DISCORD_SDK
 #include "pc/discord/discord.h"
 #endif
+#include "game/characters.h"
 #include "game/mario.h"
 #include "pc/djui/djui_unicode.h"
 
@@ -111,6 +112,69 @@ struct NetworkPlayer *network_player_from_global_index(u8 globalIndex) {
         }
     }
     return NULL;
+}
+
+
+bool network_player_anim_test_active(u8 localIndex) {
+    if (localIndex >= MAX_PLAYERS) { return false; }
+    struct NetworkPlayer *np = &gNetworkPlayers[localIndex];
+    if (!np->animTesterActive) { return false; }
+
+    // Keep the ordinary visibility/fade logic active when a remote player is
+    // in another area or is still fading into the local area.
+    if (localIndex != 0) {
+        if (!np->connected || !np->currAreaSyncValid || np->fadeOpacity < 32
+            || !gNetworkAreaLoaded || gNetworkPlayerLocal == NULL
+            || np->currCourseNum != gNetworkPlayerLocal->currCourseNum
+            || np->currActNum != gNetworkPlayerLocal->currActNum
+            || np->currLevelNum != gNetworkPlayerLocal->currLevelNum
+            || np->currAreaIndex != gNetworkPlayerLocal->currAreaIndex) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void network_player_apply_anim_test(struct MarioState *m) {
+    if (m == NULL || m->playerIndex >= MAX_PLAYERS || m->marioObj == NULL || m->marioBodyState == NULL) { return; }
+
+    struct NetworkPlayer *np = &gNetworkPlayers[m->playerIndex];
+    if (!network_player_anim_test_active(m->playerIndex) || np->animTesterAnimation < 0
+        || np->animTesterAnimation >= CHAR_ANIM_MAX) {
+        np->animTesterApplied = false;
+        return;
+    }
+
+    // Match the normal per-frame body reset that execute_mario_action performs.
+    extern void mario_reset_bodystate(struct MarioState *m);
+    mario_reset_bodystate(m);
+
+    if (!np->animTesterApplied
+        || np->animTesterAppliedAnimation != np->animTesterAnimation
+        || np->animTesterAppliedRestart != np->animTesterRestart) {
+        set_character_animation(m, (enum CharacterAnimID)np->animTesterAnimation);
+        if (m->marioObj->header.gfx.animInfo.curAnim != NULL) {
+            set_anim_to_frame(m, m->marioObj->header.gfx.animInfo.curAnim->startFrame);
+        }
+        np->animTesterApplied = true;
+        np->animTesterAppliedAnimation = np->animTesterAnimation;
+        np->animTesterAppliedRestart = np->animTesterRestart;
+    }
+
+    if (m->marioObj->header.gfx.animInfo.curAnim != NULL && np->animTesterFrame >= 0) {
+        s16 frame = np->animTesterFrame;
+        s16 maxFrame = m->marioObj->header.gfx.animInfo.curAnim->loopEnd - 1;
+        if (frame > maxFrame) { frame = maxFrame; }
+        if (frame < 0) { frame = 0; }
+        set_anim_to_frame(m, frame);
+    }
+
+    m->marioBodyState->eyeState = np->animTesterEye;
+    m->marioBodyState->handState = np->animTesterHand;
+    m->marioObj->header.gfx.angle[0] = 0;
+    m->marioObj->header.gfx.angle[1] = m->faceAngle[1];
+    m->marioObj->header.gfx.angle[2] = 0;
+    m->marioObj->header.gfx.pos[1] = m->pos[1] + np->animTesterHeight;
 }
 
 struct NetworkPlayer *get_network_player_from_level(s16 courseNum, s16 actNum, s16 levelNum) {

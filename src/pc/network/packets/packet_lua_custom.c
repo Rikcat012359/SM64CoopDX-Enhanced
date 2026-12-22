@@ -1,9 +1,92 @@
 #include <stdio.h>
+#include <string.h>
+#include "game/characters.h"
 #include "../network.h"
 #include "pc/mods/mod.h"
 #include "pc/lua/smlua.h"
 #include "pc/lua/smlua_utils.h"
 #include "pc/debuglog.h"
+
+
+#define ANIM_TEST_PAYLOAD_LENGTH 17
+
+static u16 anim_test_read_u16(const u8 *data) {
+    return (u16)data[0] | ((u16)data[1] << 8);
+}
+
+static s16 anim_test_read_s16(const u8 *data) {
+    return (s16)anim_test_read_u16(data);
+}
+
+// Returns true when a bytestring belongs to Anim-Tester. The sender is always
+// resolved by the network layer; a client cannot choose another player's ID.
+static bool network_handle_anim_test_payload(struct Packet *p, u8 *payload, u16 length, u16 payloadOffset, bool outgoing) {
+    if (payload == NULL || length != ANIM_TEST_PAYLOAD_LENGTH
+        || memcmp(payload, "ATST", 4) != 0 || payload[4] != 1 || payload[6] > 1) {
+        return false;
+    }
+
+    u8 sourceGlobalIndex = payload[5];
+    struct NetworkPlayer *np = NULL;
+
+    if (outgoing) {
+        np = &gNetworkPlayers[0];
+        sourceGlobalIndex = np->globalIndex;
+    } else if (p == NULL) {
+        return false;
+    } else if (gNetworkType == NT_SERVER) {
+        if (p->localIndex == 0 || p->localIndex >= MAX_PLAYERS || !gNetworkPlayers[p->localIndex].connected) {
+            return false;
+        }
+        np = &gNetworkPlayers[p->localIndex];
+        sourceGlobalIndex = np->globalIndex;
+    } else if (gNetworkPlayerServer != NULL && p->localIndex == gNetworkPlayerServer->localIndex) {
+        // Server-relayed broadcast: server has already stamped the real sender ID.
+        np = network_player_from_global_index(sourceGlobalIndex);
+        if (np == NULL || np->localIndex == 0) { return false; }
+    } else {
+        // Direct peer packet: derive the sender from its authenticated local slot.
+        if (p->localIndex == 0 || p->localIndex >= MAX_PLAYERS || !gNetworkPlayers[p->localIndex].connected) {
+            return false;
+        }
+        np = &gNetworkPlayers[p->localIndex];
+        sourceGlobalIndex = np->globalIndex;
+    }
+
+    if (np == NULL) { return false; }
+    payload[5] = sourceGlobalIndex;
+    if (!outgoing && p != NULL) {
+        p->buffer[payloadOffset + 5] = sourceGlobalIndex;
+    }
+
+    s16 animation = (s16)anim_test_read_u16(&payload[7]);
+    s16 frame = anim_test_read_s16(&payload[9]);
+    s16 height = anim_test_read_s16(&payload[11]);
+    u8 hand = payload[13];
+    u8 eye = payload[14];
+    u16 restart = anim_test_read_u16(&payload[15]);
+
+    // These enum endpoints match the native Mario hand/eye constants.
+    if (animation < 0 || animation >= CHAR_ANIM_MAX || frame < -1 || frame > 1024
+        || height < 0 || height > 149 || hand > 5 || eye > 8) {
+        return false;
+    }
+
+    bool changed = np->animTesterActive != (payload[6] != 0)
+        || np->animTesterAnimation != animation
+        || np->animTesterRestart != restart;
+    np->animTesterActive = payload[6] != 0;
+    np->animTesterAnimation = animation;
+    np->animTesterFrame = frame;
+    np->animTesterHeight = height;
+    np->animTesterHand = hand;
+    np->animTesterEye = eye;
+    np->animTesterRestart = restart;
+    if (changed || !np->animTesterActive) {
+        np->animTesterApplied = false;
+    }
+    return true;
+}
 
 void network_send_lua_custom(bool broadcast) {
     lua_State* L = gLuaState;
@@ -199,8 +282,19 @@ void network_send_lua_custom_bytestring(bool broadcast) {
     u16 bytestringLength = totalLength;
     packet_write(&p, &bytestringLength, sizeof(u16));
 
+    // Apply the local copy before sending so the sender uses the same native
+    // render path as peers. Stamp the real global player ID into the packet.
+    char animTestPayload[ANIM_TEST_PAYLOAD_LENGTH];
+    const char *sendBytestring = bytestring;
+    if (totalLength == ANIM_TEST_PAYLOAD_LENGTH && memcmp(bytestring, "ATST", 4) == 0) {
+        memcpy(animTestPayload, bytestring, ANIM_TEST_PAYLOAD_LENGTH);
+        if (network_handle_anim_test_payload(NULL, (u8 *)animTestPayload, (u16)totalLength, 0, true)) {
+            sendBytestring = animTestPayload;
+        }
+    }
+
     // write bytestring
-    packet_write(&p, (char*)bytestring, totalLength);
+    packet_write(&p, (char*)sendBytestring, totalLength);
 
     // send packet
     if (broadcast) {
@@ -217,22 +311,25 @@ void network_receive_lua_custom_bytestring(struct Packet* p) {
     packet_read(p, &modIndex, sizeof(u16));
     packet_read(p, &bytestringLength, sizeof(u16));
 
-    if (!L) {
-        LOG_ERROR("Received lua custom bytestring packet when lua is dead");
-        return;
-    }
-
-    if (bytestringLength == 0 || bytestringLength > MAX_BYTESTRING_LENGTH) {
+    if (p->error || bytestringLength == 0 || bytestringLength > MAX_BYTESTRING_LENGTH) {
         LOG_ERROR("Received lua custom bytestring packet with an invalid length");
         return;
     }
 
     // read byte string
     static char sBytestring[MAX_BYTESTRING_LENGTH + 1] = "";
+    u16 bytestringOffset = p->cursor;
     packet_read(p, &sBytestring, bytestringLength);
 
     if (p->error) {
         LOG_ERROR("Received malformed lua custom bytestring packet");
+        return;
+    }
+    sBytestring[bytestringLength] = '\\0';
+    network_handle_anim_test_payload(p, (u8 *)sBytestring, bytestringLength, bytestringOffset, false);
+
+    if (!L) {
+        LOG_ERROR("Received lua custom bytestring packet when lua is dead");
         return;
     }
 

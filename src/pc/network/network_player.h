@@ -1,6 +1,8 @@
 #ifndef NETWORK_PLAYER_H
 #define NETWORK_PLAYER_H
 
+struct MarioState;
+
 #include <stdbool.h>
 #include "network.h"
 #include "pc/configfile.h"
@@ -66,6 +68,18 @@ struct NetworkPlayer {
     u8 paletteIndex;
     u8 overridePaletteIndex;
     u8 overridePaletteIndexLp;
+
+    // Anim-Tester state is native network data, independent of the Fmod list.
+    bool animTesterActive;
+    s16 animTesterAnimation;
+    s16 animTesterFrame;
+    s16 animTesterHeight;
+    u8 animTesterHand;
+    u8 animTesterEye;
+    u16 animTesterRestart;
+    bool animTesterApplied;
+    s16 animTesterAppliedAnimation;
+    u16 animTesterAppliedRestart;
 };
 
 extern struct NetworkPlayer gNetworkPlayers[];
@@ -76,6 +90,8 @@ bool network_player_name_valid(char* buffer);
 
 void network_player_init(void);
 void network_player_update_model(u8 localIndex);
+bool network_player_anim_test_active(u8 localIndex);
+void network_player_apply_anim_test(struct MarioState *m);
 bool network_player_any_connected(void);
 /* |description|Gets the amount of players connected|descriptionEnd| */
 u8 network_player_connected_count(void);
