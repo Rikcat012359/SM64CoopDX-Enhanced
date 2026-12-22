@@ -288,6 +288,7 @@ void bhv_mario_update(void) {
 
     // Mario code updates MarioState's versions of position etc, so we need
     // to sync it with the Mario object
+    network_player_apply_anim_test(gMarioState);
     copy_mario_state_to_object(gMarioState);
 
     for (s32 i = 0; sParticleTypes[i].particleFlag != 0; i++) {
@@ -297,7 +298,6 @@ void bhv_mario_update(void) {
     }
 
     update_character_anim_offset(gMarioState);
-    network_player_apply_anim_test(gMarioState);
 
     // reset mario state to the local player
     gInteractionInvulnerable = false;
