@@ -66,23 +66,22 @@ static void djui_lobby_on_hover_end(UNUSED struct DjuiBase* base) {
 }
 
 void djui_panel_join_lobby(struct DjuiBase* caller) {
-    bool publicLobby = (sPassword == NULL || sPassword[0] == '\\0');
     gCoopNetDesiredLobby = (uint64_t)caller->tag;
     snprintf(gCoopNetPassword, 64, "%s", sPassword ? sPassword : "");
 
-    djui_panel_join_message_set_public_lobby(publicLobby);
-    djui_panel_join_message_create(caller);
-    djui_panel_join_message_set_status(publicLobby
-        ? "Conectando ao CoopNet para entrar na sala publica..."
-        : "Conectando ao CoopNet para entrar na sala privada...");
-
+    // Keep the original SM64CoopDX order: initialize the network before opening the join panel.
     network_reset_reconnect_and_rehost();
     network_set_system(NS_COOPNET);
-    if (!network_init(NT_CLIENT, false)) {
-        djui_panel_join_message_error("Nao foi possivel iniciar a conexao CoopNet.");
-        return;
+    bool initialized = network_init(NT_CLIENT, false);
+
+    djui_panel_join_message_create(caller);
+    djui_panel_join_message_set_status(strlen(gCoopNetPassword) == 0
+        ? "Conectando à sala pública pelo CoopNet...\nEstabelecendo a sessão e aguardando a confirmação da sala."
+        : "Conectando à sala privada pelo CoopNet...\nEstabelecendo a sessão e encaminhando a solicitação ao host.");
+
+    if (!initialized) {
+        djui_panel_join_message_error("Não foi possível iniciar a conexão com o CoopNet.\nConfira a conexão e tente novamente.");
     }
-    djui_panel_join_message_set_status("Aguardando o CoopNet confirmar a entrada na sala...");
 }
 
 void djui_panel_join_query(uint64_t aLobbyId, UNUSED uint64_t aOwnerId, uint16_t aConnections, uint16_t aMaxConnections, UNUSED const char* aGame, const char* aVersion, const char* aHostName, const char* aMode, const char* aDescription) {

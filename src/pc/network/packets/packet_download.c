@@ -71,10 +71,10 @@ static void network_update_download_status(u64 receiveOffset) {
             ? (u32)MIN(100, (targetDone * 100) / target->size)
             : 100;
         char status[DOWNLOAD_STATUS_LENGTH] = { 0 };
-        snprintf(status, sizeof(status), "Baixando mod: %s (%u%%)", target->name, percentage);
+        snprintf(status, sizeof(status), "Baixando mod: %s (%u%%)\nTransferindo os arquivos necessários para carregar a partida...", target->name, percentage);
         djui_panel_join_message_set_status(status);
     } else {
-        djui_panel_join_message_set_status("Recebendo arquivos dos mods do servidor...");
+        djui_panel_join_message_set_status("Recebendo arquivos dos mods do servidor...\nOrganizando os dados transferidos para preparar a partida.");
     }
     (void)targetStart;
 }
@@ -101,7 +101,7 @@ void network_start_download_requests(void) {
     if (gRemoteMods.size == 0) {
         gDownloadProgress = 1.0f;
         gDownloadProgressInf = 1.0f;
-        djui_panel_join_message_set_status("Nenhum mod para baixar. Entrando na partida...");
+        djui_panel_join_message_set_status("Nenhum mod adicional precisa ser baixado.\nPreparando o pedido de entrada no servidor...");
     } else if (sTotalDownloadBytes > 0) {
         gDownloadProgress = MIN(1.0f, (f32)sTotalDownloadBytes / (f32)gRemoteMods.size);
     }
@@ -252,7 +252,7 @@ static void network_update_offset_groups(void) {
             mod->enabled = true;
         }
         gDownloadProgress = 1.0f;
-        djui_panel_join_message_set_status("Downloads concluidos. Solicitando entrada na partida...");
+        djui_panel_join_message_set_status("Downloads concluídos.\nEnviando o pedido de entrada e aguardando a confirmação do servidor...");
         LOG_INFO("Download complete!");
         network_send_join_request();
         return;

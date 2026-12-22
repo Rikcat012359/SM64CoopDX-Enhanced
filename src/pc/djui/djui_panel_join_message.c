@@ -18,36 +18,10 @@ char gDownloadStatus[DOWNLOAD_STATUS_LENGTH] = "";
 static struct DjuiText* sPanelText = NULL;
 static struct DjuiText* sStatusText = NULL;
 static bool sDisplayingError = false;
-static bool sPublicLobbyConnection = false;
-static bool sJoinTimedOut = false;
-static f32 sLastStatusUpdate = 0;
-
-void djui_panel_join_message_set_public_lobby(bool isPublic) {
-    sPublicLobbyConnection = isPublic;
-}
 
 void djui_panel_join_message_set_status(const char* status) {
     snprintf(gDownloadStatus, sizeof(gDownloadStatus), "%s", status ? status : "");
-    sLastStatusUpdate = clock_elapsed();
-    sJoinTimedOut = false;
 }
-
-void djui_panel_join_message_check_timeout(void) {
-    if (!gDjuiPanelJoinMessageVisible || sDisplayingError || sJoinTimedOut || gDownloadStatus[0] == '\0') {
-        return;
-    }
-    if ((clock_elapsed() - sLastStatusUpdate) < 45.0f) { return; }
-
-    if (sPublicLobbyConnection) {
-        snprintf(gDownloadStatus, sizeof(gDownloadStatus),
-                 "Sem resposta do CoopNet. Salas publicas podem recusar builds modificadas; use uma build oficial para esses lobbies.");
-    } else {
-        snprintf(gDownloadStatus, sizeof(gDownloadStatus),
-                 "Sem resposta do servidor. Verifique a conexao e tente novamente.");
-    }
-    sJoinTimedOut = true;
-}
-
 
 void djui_panel_join_message_error(char* message) {
     djui_panel_join_message_create(NULL);
@@ -101,8 +75,6 @@ void djui_panel_join_message_create(struct DjuiBase* caller) {
     struct DjuiThreePanel* panel = djui_panel_menu_create(DLANG(JOIN_MESSAGE, JOINING), true);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
     gDownloadStatus[0] = '\0';
-    sLastStatusUpdate = clock_elapsed();
-    sJoinTimedOut = false;
     sDisplayingError = false;
     sPanelText = NULL;
     sStatusText = NULL;
@@ -125,11 +97,11 @@ void djui_panel_join_message_create(struct DjuiBase* caller) {
 
         sStatusText = djui_text_create(body, "");
         djui_base_set_size_type(&sStatusText->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
-        djui_base_set_size(&sStatusText->base, 1.0f, 44.0f);
+        djui_base_set_size(&sStatusText->base, 1.0f, 92.0f);
         djui_base_set_color(&sStatusText->base, 220, 220, 220, 255);
         djui_text_set_alignment(sStatusText, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
         djui_text_set_font(sStatusText, gDjuiFonts[0]);
-        djui_text_set_font_scale(sStatusText, gDjuiFonts[0]->defaultFontScale * 0.65f);
+        djui_text_set_font_scale(sStatusText, gDjuiFonts[0]->defaultFontScale * 0.82f);
 
         djui_button_create(body, DLANG(MENU, CANCEL), DJUI_BUTTON_STYLE_BACK, djui_panel_join_message_cancel);
     }

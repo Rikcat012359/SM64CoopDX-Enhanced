@@ -90,7 +90,7 @@ static void coopnet_on_lobby_joined(uint64_t lobbyId, uint64_t userId, uint64_t 
     coopnet_save_dest_id(userId, destId);
 
     if (userId == coopnet_get_local_user_id() && gNetworkType == NT_CLIENT) {
-        djui_panel_join_message_set_status("Sala encontrada. Solicitando a lista de mods do servidor...");
+        djui_panel_join_message_set_status("Sala localizada e confirmada pelo CoopNet.\nSolicitando ao host a lista de mods e as informações de compatibilidade...");
         network_send_mod_list_request();
     }
 #ifdef DISCORD_SDK
@@ -241,8 +241,8 @@ void ns_coopnet_update(void) {
         } else if (sNetworkType == NT_CLIENT) {
             LOG_INFO("Join lobby");
             djui_panel_join_message_set_status(strlen(gCoopNetPassword) == 0
-                ? "Solicitando entrada na sala publica..."
-                : "Solicitando entrada na sala privada...");
+                ? "Solicitando entrada na sala pública...\nO CoopNet está encaminhando seu pedido ao host."
+                : "Solicitando entrada na sala privada...\nO CoopNet está encaminhando sua solicitação ao serviço e ao host.");
             coopnet_lobby_join(gCoopNetDesiredLobby, gCoopNetPassword);
         }
         sNetworkType = NT_NONE;
