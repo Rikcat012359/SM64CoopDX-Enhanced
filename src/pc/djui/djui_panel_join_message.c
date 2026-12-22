@@ -33,7 +33,7 @@ void djui_panel_join_message_set_status(const char* status) {
 }
 
 void djui_panel_join_message_check_timeout(void) {
-    if (!gDjuiPanelJoinMessageVisible || sDisplayingError || sJoinTimedOut || gDownloadStatus[0] == '\\0') {
+    if (!gDjuiPanelJoinMessageVisible || sDisplayingError || sJoinTimedOut || gDownloadStatus[0] == '\0') {
         return;
     }
     if ((clock_elapsed() - sLastStatusUpdate) < 45.0f) { return; }
@@ -52,7 +52,7 @@ void djui_panel_join_message_check_timeout(void) {
 void djui_panel_join_message_error(char* message) {
     djui_panel_join_message_create(NULL);
     sDisplayingError = true;
-    gDownloadStatus[0] = '\\0';
+    gDownloadStatus[0] = '\0';
     if (sStatusText != NULL) { djui_text_set_text(sStatusText, ""); }
     djui_text_set_text(sPanelText, message);
 }
@@ -100,7 +100,7 @@ void djui_panel_join_message_create(struct DjuiBase* caller) {
 
     struct DjuiThreePanel* panel = djui_panel_menu_create(DLANG(JOIN_MESSAGE, JOINING), true);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
-    gDownloadStatus[0] = '\\0';
+    gDownloadStatus[0] = '\0';
     sLastStatusUpdate = clock_elapsed();
     sJoinTimedOut = false;
     sDisplayingError = false;
