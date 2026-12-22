@@ -35,6 +35,7 @@ bool gAttemptingToOpenPlayerlist = false;
 
 static struct DjuiFlowLayout* djuiRow[MAX_PLAYERS] = { 0 };
 static struct DjuiImage* djuiHeadIconImages[MAX_PLAYERS] = { 0 };
+static struct DjuiText* djuiHeadIconTexts[MAX_PLAYERS] = { 0 };
 static struct DjuiImage* djuiPingImages[MAX_PLAYERS] = { 0 };
 static struct DjuiText* djuiTextNames[MAX_PLAYERS] = { 0 };
 static struct DjuiText* djuiTextDescriptions[MAX_PLAYERS] = { 0 };
@@ -249,6 +250,8 @@ static void playerlist_copy_name(struct DjuiBase* caller) {
 }
 
 static struct TextureInfo sCharacterSelectIcons[MAX_PLAYERS];
+static char sCharacterSelectIconStrings[MAX_PLAYERS][16];
+static bool sCharacterSelectIconIsString[MAX_PLAYERS] = { false };
 static bool sCharacterSelectIconValid[MAX_PLAYERS] = { false };
 static bool sCharacterSelectIconQueried[MAX_PLAYERS] = { false };
 static struct NetworkPlayer* sCharacterSelectIconPlayers[MAX_PLAYERS] = { NULL };
@@ -256,7 +259,7 @@ static u8 sCharacterSelectIconModels[MAX_PLAYERS] = { 0 };
 static u8 sCharacterSelectIconOverrideModels[MAX_PLAYERS] = { 0 };
 static f32 sCharacterSelectIconRefreshAt[MAX_PLAYERS] = { 0 };
 
-static bool playerlist_get_character_select_icon(u8 row, struct NetworkPlayer* np, struct TextureInfo* output) {
+static bool playerlist_get_character_select_icon(u8 row, struct NetworkPlayer* np, struct TextureInfo* output, const char** stringOutput) {
     f32 now = clock_elapsed();
     bool shouldRefresh = !sCharacterSelectIconQueried[row] ||
                          sCharacterSelectIconPlayers[row] != np ||
@@ -271,6 +274,8 @@ static bool playerlist_get_character_select_icon(u8 row, struct NetworkPlayer* n
         sCharacterSelectIconOverrideModels[row] = np->overrideModelIndex;
         sCharacterSelectIconRefreshAt[row] = now + 1.0f;
         sCharacterSelectIconValid[row] = false;
+        sCharacterSelectIconIsString[row] = false;
+        sCharacterSelectIconStrings[row][0] = '\\0';
 
         lua_State* L = gLuaState;
         if (L != NULL) {
@@ -280,12 +285,21 @@ static bool playerlist_get_character_select_icon(u8 row, struct NetworkPlayer* n
                 lua_getfield(L, -1, "character_get_life_icon");
                 if (lua_isfunction(L, -1)) {
                     lua_pushinteger(L, np->localIndex);
-                    if (lua_pcall(L, 1, 1, 0) == LUA_OK && lua_isuserdata(L, -1)) {
-                        struct TextureInfo* icon = smlua_to_texture_info(L, -1);
-                        if (icon != NULL && icon->texture != NULL &&
-                            icon->width > 0 && icon->height > 0) {
-                            sCharacterSelectIcons[row] = *icon;
-                            sCharacterSelectIconValid[row] = true;
+                    if (lua_pcall(L, 1, 1, 0) == LUA_OK) {
+                        if (lua_isuserdata(L, -1) || lua_istable(L, -1)) {
+                            struct TextureInfo* icon = smlua_to_texture_info(L, -1);
+                            if (icon != NULL && icon->texture != NULL &&
+                                icon->width > 0 && icon->height > 0) {
+                                sCharacterSelectIcons[row] = *icon;
+                                sCharacterSelectIconValid[row] = true;
+                            }
+                        } else if (lua_type(L, -1) == LUA_TSTRING) {
+                            const char* iconString = lua_tostring(L, -1);
+                            if (iconString != NULL && iconString[0] != '\\0') {
+                                snprintf(sCharacterSelectIconStrings[row],
+                                         sizeof(sCharacterSelectIconStrings[row]), "%s", iconString);
+                                sCharacterSelectIconIsString[row] = true;
+                            }
                         }
                     }
                 }
@@ -294,17 +308,39 @@ static bool playerlist_get_character_select_icon(u8 row, struct NetworkPlayer* n
         }
     }
 
+    if (sCharacterSelectIconIsString[row]) {
+        *stringOutput = sCharacterSelectIconStrings[row];
+        return true;
+    }
     if (!sCharacterSelectIconValid[row]) { return false; }
     *output = sCharacterSelectIcons[row];
+    *stringOutput = NULL;
     return true;
 }
 
 static void playerlist_update_icon(u8 row, struct NetworkPlayer* np, u8 charIndex) {
     struct TextureInfo iconInfo = gCharacters[charIndex].hudHeadTexture;
     struct TextureInfo customIcon;
-    if (playerlist_get_character_select_icon(row, np, &customIcon)) {
+    const char* iconString = NULL;
+    bool hasCustomIcon = playerlist_get_character_select_icon(row, np, &customIcon, &iconString);
+
+    if (hasCustomIcon && iconString != NULL) {
+        djui_base_set_visible(&djuiHeadIconImages[row]->base, false);
+        djui_base_set_visible(&djuiHeadIconTexts[row]->base, true);
+        djui_text_set_text(djuiHeadIconTexts[row], iconString);
+        djui_text_set_font(djuiHeadIconTexts[row], gDjuiFonts[5]);
+
+        const u8* shirtColor = np->overridePalette.parts[SHIRT];
+        djui_base_set_color(&djuiHeadIconTexts[row]->base,
+                            shirtColor[0], shirtColor[1], shirtColor[2], 255);
+        return;
+    }
+
+    if (hasCustomIcon) {
         iconInfo = customIcon;
     }
+    djui_base_set_visible(&djuiHeadIconImages[row]->base, true);
+    djui_base_set_visible(&djuiHeadIconTexts[row]->base, false);
     djuiHeadIconImages[row]->textureInfo = iconInfo;
 }
 
@@ -412,6 +448,7 @@ static void playerlist_apply_layout(void) {
         djui_flow_layout_set_margin(djuiRow[i], configTabStyle == 2 ? 7 : 4);
         djui_base_set_size(&djuiPingImages[i]->base, pingWidth, sPlayerRowHeight);
         djui_base_set_size(&djuiHeadIconImages[i]->base, headSize, headSize);
+        djui_base_set_size(&djuiHeadIconTexts[i]->base, headSize, headSize);
         djui_base_set_size(&djuiTextNames[i]->base, nameWidth, sPlayerRowHeight);
         djui_base_set_size(&djuiTextDescriptions[i]->base, descWidth, sPlayerRowHeight);
         djui_base_set_size(&djuiTextLocations[i]->base, locationWidth, sPlayerRowHeight);
@@ -509,6 +546,16 @@ void djui_panel_playerlist_create(UNUSED struct DjuiBase* caller) {
         f32 headSize = configTabStyle == 2 ? 40.0f : (configTabStyle == 1 ? 24.0f : 32.0f);
         djui_base_set_size(&headImage->base, headSize, headSize);
         djuiHeadIconImages[i] = headImage;
+
+        struct DjuiText* headText = djui_text_create(&row->base, "?");
+        djui_base_set_size_type(&headText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
+        djui_base_set_size(&headText->base, headSize, headSize);
+        djui_text_set_alignment(headText, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
+        djui_text_set_font(headText, gDjuiFonts[5]);
+        djui_text_set_font_scale(headText, gDjuiFonts[5]->defaultFontScale);
+        djui_base_set_color(&headText->base, 255, 255, 255, 255);
+        djui_base_set_visible(&headText->base, false);
+        djuiHeadIconTexts[i] = headText;
 
         struct DjuiText* nameText = djui_text_create(&row->base, DLANG(PLAYER_LIST, NAME));
         djui_base_set_size_type(&nameText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
