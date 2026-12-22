@@ -145,10 +145,6 @@ void network_player_apply_anim_test(struct MarioState *m) {
         return;
     }
 
-    // Match the normal per-frame body reset that execute_mario_action performs.
-    extern void mario_reset_bodystate(struct MarioState *m);
-    mario_reset_bodystate(m);
-
     if (!np->animTesterApplied
         || np->animTesterAppliedAnimation != np->animTesterAnimation
         || np->animTesterAppliedRestart != np->animTesterRestart) {

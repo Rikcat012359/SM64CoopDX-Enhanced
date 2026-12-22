@@ -118,6 +118,16 @@ s32 check_common_hold_idle_cancels(struct MarioState *m) {
 
 s32 act_idle(struct MarioState *m) {
     if (!m) { return 0; }
+
+    // Anim-Tester keeps the real update pipeline alive but substitutes only
+    // Mario's stationary behavior while its native network state is active.
+    if (network_player_anim_test_active((u8)m->playerIndex)) {
+        mario_set_forward_vel(m, 0.0f);
+        if (m->controller && m->controller->stickMag > 0.5f) {
+            m->faceAngle[1] = (s16)m->intendedYaw;
+        }
+        return FALSE;
+    }
     if (m->quicksandDepth > 30.0f) {
         return set_mario_action(m, ACT_IN_QUICKSAND, 0);
     }
