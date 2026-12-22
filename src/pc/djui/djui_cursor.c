@@ -1,5 +1,6 @@
 #include "djui.h"
 #include "djui_panel.h"
+#include "djui_panel_playerlist.h"
 #include "pc/controller/controller_mouse.h"
 #include "pc/gfx/gfx_window_manager_api.h"
 #include "pc/pc_main.h"
@@ -57,6 +58,22 @@ void djui_cursor_input_controlled_center(struct DjuiBase* base) {
     if (!sCursorMouseControlled && (!base || (base && base->interactable && base->interactable->enabled))) {
         sInputControlledBase = base;
         djui_cursor_set_visible(base != NULL);
+    }
+}
+
+void djui_cursor_set_mouse_controlled(bool enabled) {
+    sCursorMouseControlled = enabled;
+    sInputControlledBase = NULL;
+    controller_mouse_leave_relative();
+    if (enabled) {
+        controller_mouse_read_window();
+        sSavedMouseX = mouse_window_x;
+        sSavedMouseY = mouse_window_y;
+        gCursorX = mouse_window_x / djui_gfx_get_scale();
+        gCursorY = mouse_window_y / djui_gfx_get_scale();
+        djui_cursor_set_visible(true);
+    } else {
+        djui_cursor_set_visible(false);
     }
 }
 
@@ -124,7 +141,7 @@ static void djui_cursor_update_position(void) {
 
     if (djui_interactable_is_binding()) { return; }
     if (sMouseCursor == NULL) { return; }
-    if (!djui_panel_is_active()) { return; }
+    if (!djui_panel_is_active() && (gDjuiPlayerList == NULL || !gDjuiPlayerList->base.visible)) { return; }
 
     controller_mouse_read_window();
 

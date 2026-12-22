@@ -6,6 +6,7 @@
 #include "djui_lobby_entry.h"
 #include "djui_panel_rules.h"
 #include "pc/network/network.h"
+#include "pc/pc_main.h"
 #include "pc/network/socket/socket.h"
 #include "pc/network/coopnet/coopnet.h"
 #include "pc/utils/misc.h"
@@ -23,6 +24,18 @@ static struct DjuiButton* sRefreshButton = NULL;
 static struct DjuiThreePanel* sDescriptionPanel = NULL;
 static struct DjuiText* sTooltip = NULL;
 static char* sPassword = NULL;
+static struct DjuiBase* sLobbyBody = NULL;
+static struct DjuiButton* sRoomWatchButton = NULL;
+static bool sRoomWatchEnabled = false;
+static bool sRoomWatchQueryPending = false;
+static bool sRoomWatchFound = false;
+static f64 sRoomWatchLastQuery = 0;
+static bool sRoomWatchNotifyPending = false;
+static f64 sRoomWatchFoundAt = 0;
+static u8 sRoomWatchNotifyIndex = 0;
+
+static const f64 sRoomWatchNotifyTimes[] = { 0.0, 2.0, 5.0, 10.0, 15.0 };
+#define ROOM_WATCH_NOTIFY_COUNT (sizeof(sRoomWatchNotifyTimes) / sizeof(sRoomWatchNotifyTimes[0]))
 
 static void djui_panel_join_lobby_description_create(void) {
     f32 bodyHeight = 600;
@@ -67,11 +80,21 @@ static void djui_lobby_on_hover_end(UNUSED struct DjuiBase* base) {
 
 void djui_panel_join_lobby(struct DjuiBase* caller) {
     gCoopNetDesiredLobby = (uint64_t)caller->tag;
-    snprintf(gCoopNetPassword, 64, "%s", sPassword);
+    snprintf(gCoopNetPassword, 64, "%s", sPassword ? sPassword : "");
+
+    // Keep the original SM64CoopDX order: initialize the network before opening the join panel.
     network_reset_reconnect_and_rehost();
     network_set_system(NS_COOPNET);
-    network_init(NT_CLIENT, false);
+    bool initialized = network_init(NT_CLIENT, false);
+
     djui_panel_join_message_create(caller);
+    djui_panel_join_message_set_status(strlen(gCoopNetPassword) == 0
+        ? "Conectando à sala pública pelo CoopNet...\nEstabelecendo a sessão e aguardando a confirmação da sala."
+        : "Conectando à sala privada pelo CoopNet...\nEstabelecendo a sessão e encaminhando a solicitação ao host.");
+
+    if (!initialized) {
+        djui_panel_join_message_error("Não foi possível iniciar a conexão com o CoopNet.\nConfira a conexão e tente novamente.");
+    }
 }
 
 void djui_panel_join_query(uint64_t aLobbyId, UNUSED uint64_t aOwnerId, uint16_t aConnections, uint16_t aMaxConnections, UNUSED const char* aGame, const char* aVersion, const char* aHostName, const char* aMode, const char* aDescription) {
@@ -93,10 +116,129 @@ void djui_panel_join_query(uint64_t aLobbyId, UNUSED uint64_t aOwnerId, uint16_t
         snprintf(mode, 64, "\\#ff0000\\[%s]", aVersion);
     }
 
+    if (sRoomWatchButton) { djui_base_set_visible(&sRoomWatchButton->base, false); }
     struct DjuiBase* layoutBase = &sLobbyLayout->base;
     struct DjuiLobbyEntry* entry = djui_lobby_entry_create(layoutBase, (char*)aHostName, (char*)mode, playerText, (char*)aDescription, disabled, djui_panel_join_lobby, djui_lobby_on_hover, djui_lobby_on_hover_end);
     entry->base.tag = (s64)aLobbyId;
     djui_paginated_update_page_buttons(sLobbyPaginated);
+}
+
+static void djui_panel_join_lobbies_watch_result(
+    uint64_t lobbyId,
+    UNUSED uint64_t ownerId,
+    UNUSED uint16_t connections,
+    UNUSED uint16_t maxConnections,
+    UNUSED const char* game,
+    UNUSED const char* version,
+    UNUSED const char* hostName,
+    UNUSED const char* mode,
+    UNUSED const char* description
+) {
+    // CoopNet already filters by GAME_NAME and password. Only the lobby ID is needed.
+    if (sRoomWatchEnabled && lobbyId != 0) {
+        sRoomWatchFound = true;
+    }
+}
+
+static void djui_panel_join_lobbies_watch_finish(void) {
+    sRoomWatchQueryPending = false;
+    if (!sRoomWatchEnabled) {
+        if (sRefreshButton) {
+            djui_base_set_enabled(&sRefreshButton->base, true);
+        }
+        return;
+    }
+
+    if (sRoomWatchFound) {
+        sRoomWatchEnabled = false;
+        if (sRoomWatchButton) {
+            djui_text_set_text(sRoomWatchButton->text, "Aviso de sala: Desativado");
+        }
+        if (sRefreshButton) {
+            djui_base_set_enabled(&sRefreshButton->base, true);
+        }
+
+        // Notify only while the game is not focused.
+        if (gWindowApi && gWindowApi->has_focus && !gWindowApi->has_focus()) {
+            sRoomWatchNotifyPending = true;
+            sRoomWatchFoundAt = clock_elapsed_f64();
+            sRoomWatchNotifyIndex = 0;
+        }
+        return;
+    }
+
+    sRoomWatchLastQuery = clock_elapsed_f64();
+}
+
+static void djui_panel_join_lobbies_watch_toggle(UNUSED struct DjuiBase* caller) {
+    if (!sRoomWatchButton) { return; }
+
+    sRoomWatchEnabled = !sRoomWatchEnabled;
+    if (sRoomWatchEnabled) {
+        sRoomWatchFound = false;
+        sRoomWatchQueryPending = false;
+        sRoomWatchLastQuery = clock_elapsed_f64() - 1.0;
+        sRoomWatchNotifyPending = false;
+        djui_text_set_text(sRoomWatchButton->text, "Aviso de sala: Ativado");
+        if (sRefreshButton) {
+            djui_base_set_enabled(&sRefreshButton->base, false);
+        }
+        return;
+    }
+
+    sRoomWatchNotifyPending = false;
+    djui_text_set_text(sRoomWatchButton->text, "Aviso de sala: Desativado");
+    if (sRefreshButton && !sRoomWatchQueryPending) {
+        djui_base_set_enabled(&sRefreshButton->base, true);
+    }
+}
+
+static void djui_panel_join_lobbies_watch_button_create(void) {
+    if (!sLobbyBody) { return; }
+    if (sRoomWatchButton) {
+        djui_base_set_visible(&sRoomWatchButton->base, true);
+        return;
+    }
+
+    struct DjuiRect* row = djui_rect_container_create(sLobbyBody, 64);
+    sRoomWatchButton = djui_button_create(&row->base, "Aviso de sala: Desativado",
+        DJUI_BUTTON_STYLE_NORMAL, djui_panel_join_lobbies_watch_toggle);
+    djui_base_set_size(&sRoomWatchButton->base, 0.75f, 64);
+    djui_base_set_alignment(&sRoomWatchButton->base, DJUI_HALIGN_CENTER, DJUI_VALIGN_TOP);
+}
+
+void djui_panel_join_lobbies_update(void) {
+    f64 now = clock_elapsed_f64();
+
+    if (sRoomWatchNotifyPending) {
+        if (!gWindowApi || !gWindowApi->has_focus || gWindowApi->has_focus()) {
+            sRoomWatchNotifyPending = false;
+        } else {
+            u8 dueIndex = sRoomWatchNotifyIndex;
+            while (dueIndex + 1 < ROOM_WATCH_NOTIFY_COUNT &&
+                   now >= sRoomWatchFoundAt + sRoomWatchNotifyTimes[dueIndex + 1]) {
+                dueIndex++;
+            }
+            if (now >= sRoomWatchFoundAt + sRoomWatchNotifyTimes[dueIndex]) {
+                gfx_sdl_show_notification("SM64CoopDX Enhanced", "Uma sala foi criada.");
+                sRoomWatchNotifyIndex = dueIndex + 1;
+                if (sRoomWatchNotifyIndex >= ROOM_WATCH_NOTIFY_COUNT) {
+                    sRoomWatchNotifyPending = false;
+                }
+            }
+        }
+    }
+
+    if (!sRoomWatchEnabled || sRoomWatchQueryPending) { return; }
+    if (now - sRoomWatchLastQuery < 1.0) { return; }
+
+    sRoomWatchLastQuery = now;
+    sRoomWatchFound = false;
+    sRoomWatchQueryPending = true;
+    if (!ns_coopnet_query(djui_panel_join_lobbies_watch_result,
+            djui_panel_join_lobbies_watch_finish, sPassword)) {
+        sRoomWatchQueryPending = false;
+    }
 }
 
 void djui_panel_join_query_finish(void) {
@@ -112,11 +254,20 @@ void djui_panel_join_query_finish(void) {
         djui_base_set_size(&text->base, 1, 1);
         djui_text_set_alignment(text, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
         djui_text_set_drop_shadow(text, 64, 64, 64, 100);
+        djui_panel_join_lobbies_watch_button_create();
+    } else if (sRoomWatchButton) {
+        djui_base_set_visible(&sRoomWatchButton->base, false);
     }
     djui_paginated_update_page_buttons(sLobbyPaginated);
 }
 
 void djui_panel_join_lobbies_on_destroy(UNUSED struct DjuiBase* caller) {
+    sRoomWatchEnabled = false;
+    sRoomWatchQueryPending = false;
+    sRoomWatchNotifyPending = false;
+    sRoomWatchFound = false;
+    sRoomWatchButton = NULL;
+    sLobbyBody = NULL;
     if (sPassword) { free(sPassword); }
     sPassword = NULL;
     sRefreshButton = NULL;
@@ -130,6 +281,11 @@ void djui_panel_join_lobbies_on_destroy(UNUSED struct DjuiBase* caller) {
 }
 
 void djui_panel_join_lobbies_refresh(UNUSED struct DjuiBase* caller) {
+    sRoomWatchEnabled = false;
+    sRoomWatchNotifyPending = false;
+    if (sRoomWatchButton) {
+        djui_text_set_text(sRoomWatchButton->text, "Aviso de sala: Desativado");
+    }
     djui_base_destroy_children(&sLobbyLayout->base);
     djui_text_set_text(sRefreshButton->text, DLANG(LOBBIES, REFRESHING));
     djui_base_set_enabled(&sRefreshButton->base, false);
@@ -142,6 +298,11 @@ void djui_panel_join_lobbies_value_changed(UNUSED struct DjuiBase* caller) {
 }
 
 void djui_panel_join_lobbies_create(struct DjuiBase* caller, const char* password) {
+    sRoomWatchEnabled = false;
+    sRoomWatchQueryPending = false;
+    sRoomWatchFound = false;
+    sRoomWatchNotifyPending = false;
+    sRoomWatchButton = NULL;
     if (sPassword) { free(sPassword); sPassword = NULL; }
     sPassword = strdup(password);
     bool private = (strlen(password) > 0);
@@ -157,6 +318,7 @@ void djui_panel_join_lobbies_create(struct DjuiBase* caller, const char* passwor
         private ? DLANG(LOBBIES, PRIVATE_LOBBIES) : DLANG(LOBBIES, PUBLIC_LOBBIES),
         true);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
+    sLobbyBody = body;
     {
         sLobbyPaginated = djui_paginated_create(body, 10);
         sLobbyLayout = sLobbyPaginated->layout;

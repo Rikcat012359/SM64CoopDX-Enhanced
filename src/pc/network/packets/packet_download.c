@@ -33,6 +33,52 @@ static bool network_start_offset_group(struct OffsetGroup* og);
 static void network_update_offset_groups(void);
 static void mark_groups_loaded_from_hash(void);
 
+static void network_update_download_status(u64 receiveOffset) {
+    struct Mod* target = NULL;
+    u64 targetDone = 0;
+    u64 targetStart = 0;
+    u64 modStart = 0;
+
+    for (u64 modIndex = 0; modIndex < gRemoteMods.entryCount; modIndex++) {
+        struct Mod* mod = gRemoteMods.entries[modIndex];
+        if (mod == NULL) { continue; }
+
+        u64 modDone = 0;
+        if (mod->files != NULL) {
+            for (u64 fileIndex = 0; fileIndex < mod->fileCount; fileIndex++) {
+                struct ModFile* file = &mod->files[fileIndex];
+                if (file->cachedPath != NULL) {
+                    modDone += file->size;
+                } else {
+                    modDone += MIN(file->wroteBytes, file->size);
+                }
+            }
+        }
+
+        bool containsChunk = (receiveOffset >= modStart && receiveOffset < modStart + mod->size);
+        bool incomplete = (modDone < mod->size);
+        if (containsChunk || (target == NULL && incomplete)) {
+            target = mod;
+            targetDone = modDone;
+            targetStart = modStart;
+            if (containsChunk) { break; }
+        }
+        modStart += mod->size;
+    }
+
+    if (target != NULL) {
+        u32 percentage = (target->size > 0)
+            ? (u32)MIN(100, (targetDone * 100) / target->size)
+            : 100;
+        char status[DOWNLOAD_STATUS_LENGTH] = { 0 };
+        snprintf(status, sizeof(status), "Baixando mod: %s (%u%%)\nTransferindo os arquivos necessários para carregar a partida...", target->name, percentage);
+        djui_panel_join_message_set_status(status);
+    } else {
+        djui_panel_join_message_set_status("Recebendo arquivos dos mods do servidor...\nOrganizando os dados transferidos para preparar a partida.");
+    }
+    (void)targetStart;
+}
+
 void network_start_download_requests(void) {
     sTotalDownloadBytes = 0;
     gDownloadProgress = 0;
@@ -52,6 +98,13 @@ void network_start_download_requests(void) {
     memset(&sOffsetGroup[1], 0, sizeof(struct OffsetGroup));
 
     mark_groups_loaded_from_hash();
+    if (gRemoteMods.size == 0) {
+        gDownloadProgress = 1.0f;
+        gDownloadProgressInf = 1.0f;
+        djui_panel_join_message_set_status("Nenhum mod adicional precisa ser baixado.\nPreparando o pedido de entrada no servidor...");
+    } else if (sTotalDownloadBytes > 0) {
+        gDownloadProgress = MIN(1.0f, (f32)sTotalDownloadBytes / (f32)gRemoteMods.size);
+    }
     network_update_offset_groups();
 }
 
@@ -198,6 +251,8 @@ static void network_update_offset_groups(void) {
             }
             mod->enabled = true;
         }
+        gDownloadProgress = 1.0f;
+        djui_panel_join_message_set_status("Downloads concluídos.\nEnviando o pedido de entrada e aguardando a confirmação do servidor...");
         LOG_INFO("Download complete!");
         network_send_join_request();
         return;
@@ -235,7 +290,7 @@ void network_receive_download_request(struct Packet* p) {
 
     for (u64 i = 0; i < OFFSET_COUNT; i++) {
         u64 sendOffset = requestOffset + (i * CHUNK_SIZE);
-        if (sendOffset >= gActiveMods.size) {
+        if (sendOffset >= mods_get_network_mod_size()) {
             break;
         }
         network_send_download(sendOffset);
@@ -245,6 +300,8 @@ void network_receive_download_request(struct Packet* p) {
 }
 
 void network_send_download(u64 requestOffset) {
+    if (requestOffset >= mods_get_network_mod_size()) { return; }
+
     u8 chunk[CHUNK_SIZE] = { 0 };
     u64 chunkFill = 0;
     u64 fileStartOffset = 0;
@@ -252,6 +309,7 @@ void network_send_download(u64 requestOffset) {
     // fill up chunk
     for (u64 modIndex = 0; modIndex < gActiveMods.entryCount; modIndex++) {
         struct Mod* mod = gActiveMods.entries[modIndex];
+        if (mod == NULL || mod->isForceMod) { continue; }
 
         // skip past mods to get to the right offset
         if ((fileStartOffset + mod->size) < requestOffset) {
@@ -483,17 +541,22 @@ after_poured:;
 
     // update progress
     sTotalDownloadBytes += wroteBytes;
-    gDownloadProgress = (f32)sTotalDownloadBytes / (f32)gRemoteMods.size;
+    if (gRemoteMods.size > 0) {
+        gDownloadProgress = MIN(1.0f, (f32)sTotalDownloadBytes / (f32)gRemoteMods.size);
+    } else {
+        gDownloadProgress = 1.0f;
+    }
     gDownloadProgressInf += 0.01f * ((f32)wroteBytes / (f32)CHUNK_SIZE);
+    network_update_download_status(receiveOffset);
 
     // update speed
     f32 elapsed = clock_elapsed() - sDownloadStartTime;
     sDownloadReceivedBytes += wroteBytes;
-    f32 bytesPerSecond = (f32)sDownloadReceivedBytes / elapsed;
+    f32 bytesPerSecond = (elapsed > 0.001f) ? ((f32)sDownloadReceivedBytes / elapsed) : 0.0f;
 
     // update estimated time
-    u64 remaining = gRemoteMods.size - sTotalDownloadBytes;
-    if (sTotalDownloadBytes > 0 && remaining > 0) {
+    u64 remaining = (sTotalDownloadBytes < gRemoteMods.size) ? (gRemoteMods.size - sTotalDownloadBytes) : 0;
+    if (sTotalDownloadBytes > 0 && remaining > 0 && bytesPerSecond > 0.0f) {
         u32 seconds = (remaining / bytesPerSecond) + 1;
         u32 minutes = seconds / 60;
         u32 hours = minutes / 60;

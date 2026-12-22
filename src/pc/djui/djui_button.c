@@ -3,7 +3,7 @@
 
 static void djui_button_update_style(struct DjuiBase* base) {
     struct DjuiButton* button = (struct DjuiButton*)base;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     bool backButton = button->style == DJUI_BUTTON_STYLE_BACK;
 
     if (!button->base.enabled) {
@@ -63,7 +63,7 @@ struct DjuiButton* djui_button_create(struct DjuiBase* parent, const char* messa
     button->rect = rect;
 
     struct DjuiText* text = djui_text_create(&rect->base, message);
-    struct DjuiColor color = gDjuiThemes[configDjuiTheme]->interactables.textColor;
+    struct DjuiColor color = djui_theme_get_current()->interactables.textColor;
 
     djui_base_set_size_type(&text->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
     djui_base_set_size(&text->base, 1.0f, 1.0f);

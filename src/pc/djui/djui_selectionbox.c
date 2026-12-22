@@ -7,7 +7,7 @@ extern ALIGNED8 u8 texture_selectionbox_forward_icon[];
 
 static void djui_selectionbox_update_style(struct DjuiBase* base) {
     struct DjuiSelectionbox* selectionbox = (struct DjuiSelectionbox*)base;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     f32 x = selectionbox->rect->base.elem.x;
     bool activeRegion = (gCursorX >= x);
 
@@ -24,7 +24,7 @@ static void djui_selectionbox_update_style(struct DjuiBase* base) {
         djui_base_set_location(&selectionbox->rectText->base, 0.0f, 3.0f);
         djui_base_set_color(&selectionbox->rectImage->base, tc.r, tc.g, tc.b, tc.a);
         djui_base_set_color(&selectionbox->rectImage2->base, tc.r, tc.g, tc.b, tc.a);
-        djui_base_set_color(&selectionbox->text->base, 220, 220, 220, 255);
+        djui_base_set_color(&selectionbox->text->base, theme->interactables.textColor.r, theme->interactables.textColor.g, theme->interactables.textColor.b, theme->interactables.textColor.a);
     } else if (gDjuiCursorDownOn == base && activeRegion) {
         struct DjuiColor bc = theme->interactables.cursorDownBorderColor;
         struct DjuiColor rc = theme->interactables.cursorDownRectColor;
@@ -33,7 +33,7 @@ static void djui_selectionbox_update_style(struct DjuiBase* base) {
         djui_base_set_color(&selectionbox->rect->base, rc.r, rc.g, rc.b, rc.a);
 
         djui_base_set_location(&selectionbox->rectText->base, 0.5f, 3.5f);
-        djui_base_set_color(&selectionbox->text->base, 220, 220, 220, 255);
+        djui_base_set_color(&selectionbox->text->base, theme->interactables.textColor.r, theme->interactables.textColor.g, theme->interactables.textColor.b, theme->interactables.textColor.a);
     } else if (gDjuiHovered == base && activeRegion) {
         struct DjuiColor bc = theme->interactables.hoveredBorderColor;
         struct DjuiColor rc = theme->interactables.hoveredRectColor;
@@ -42,7 +42,7 @@ static void djui_selectionbox_update_style(struct DjuiBase* base) {
         djui_base_set_color(&selectionbox->rect->base, rc.r, rc.g, rc.b, rc.a);
 
         djui_base_set_location(&selectionbox->rectText->base, -1.0f, 2.0f);
-        djui_base_set_color(&selectionbox->text->base, 220, 220, 220, 255);
+        djui_base_set_color(&selectionbox->text->base, theme->interactables.textColor.r, theme->interactables.textColor.g, theme->interactables.textColor.b, theme->interactables.textColor.a);
     } else {
         struct DjuiSelectionbox* selectionbox = (struct DjuiSelectionbox*)base;
         struct DjuiColor bc = theme->interactables.defaultBorderColor;
@@ -56,7 +56,7 @@ static void djui_selectionbox_update_style(struct DjuiBase* base) {
         djui_base_set_location(&selectionbox->rectText->base, 0.0f, 3.0f);
         djui_base_set_color(&selectionbox->rectImage->base, tc.r, tc.g, tc.b, tc.a);
         djui_base_set_color(&selectionbox->rectImage2->base, tc.r, tc.g, tc.b, tc.a);
-        djui_base_set_color(&selectionbox->text->base, 220, 220, 220, 255);
+        djui_base_set_color(&selectionbox->text->base, theme->interactables.textColor.r, theme->interactables.textColor.g, theme->interactables.textColor.b, theme->interactables.textColor.a);
     }
 }
 

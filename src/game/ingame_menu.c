@@ -2953,6 +2953,7 @@ s8 gHudFlash = 0;
 
 s16 render_pause_courses_and_castle(void) {
     s16 num;
+    djui_interactable_playerlist_close();
 
 #ifdef VERSION_EU
     gInGameLanguage = eu_get_language();

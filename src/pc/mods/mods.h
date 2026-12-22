@@ -8,6 +8,7 @@
 
 #define MAX_MOD_SIZE (35 * 1048576) // 35MB
 #define MOD_DIRECTORY "mods"
+#define FMOD_DIRECTORY "fmods"
 #define TMP_DIRECTORY ".tmp"
 
 struct Mods {
@@ -25,8 +26,12 @@ extern char gRemoteModsBasePath[];
 void mods_get_main_mod_name(char* destination, u32 maxSize);
 u16  mods_get_enabled_count(void);
 bool mods_get_all_pausable(void);
+u16 mods_get_network_mod_count(void);
+size_t mods_get_network_mod_size(void);
 bool mods_generate_remote_base_path(void);
 void mods_activate(struct Mods* mods);
+u16 mods_apply_force_mods(void);
+u16 mods_get_last_force_mod_apply_failures(void);
 void mods_clear(struct Mods* mods);
 void mods_delete_folder(char* path);
 void mods_refresh_local(void);

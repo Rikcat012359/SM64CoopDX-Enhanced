@@ -7,6 +7,7 @@
 #include "djui_panel_info.h"
 #include "pc/utils/misc.h"
 #include "pc/configfile.h"
+#include "pc/pc_main.h"
 #include "game/hardcoded.h"
 #if defined(_WIN32)
 #include <windows.h>

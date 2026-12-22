@@ -93,6 +93,7 @@ int smlua_pcall(lua_State* L, int nargs, int nresults, int errfunc);
 void smlua_exec_file(const char* path);
 void smlua_exec_str(const char* str);
 int smlua_load_script(struct Mod* mod, struct ModFile* file, u16 remoteIndex, bool isModInit);
+bool smlua_load_force_mod_scripts(struct Mod* mod);
 
 void smlua_init(void);
 void smlua_update(void);

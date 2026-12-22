@@ -3,29 +3,34 @@
 static void djui_checkbox_update_style(struct DjuiBase* base) {
     struct DjuiCheckbox* checkbox = (struct DjuiCheckbox*)base;
     if (!checkbox) { return; }
+
+    struct DjuiTheme* theme = djui_theme_get_current();
+    struct DjuiInteractableTheme* colors = &theme->interactables;
+
     if (!checkbox->base.enabled) {
-        djui_base_set_border_color(&checkbox->rect->base, 93, 93, 93, 255);
+        struct DjuiColor border = djui_theme_shade_color(colors->defaultBorderColor, 0.6f);
+        djui_base_set_border_color(&checkbox->rect->base, border.r, border.g, border.b, border.a);
         djui_base_set_color(&checkbox->rect->base, 0, 0, 0, 0);
-        djui_base_set_color(&checkbox->text->base, 100, 100, 100, 255);
-        djui_base_set_color(&checkbox->rectValue->base, 100, 100, 100, 255);
+        djui_base_set_color(&checkbox->text->base, colors->disabledTextColor.r, colors->disabledTextColor.g, colors->disabledTextColor.b, colors->disabledTextColor.a);
+        djui_base_set_color(&checkbox->rectValue->base, colors->disabledTextColor.r, colors->disabledTextColor.g, colors->disabledTextColor.b, colors->disabledTextColor.a);
     } else if (gDjuiCursorDownOn == base) {
-        djui_base_set_border_color(&checkbox->rect->base, 20, 170, 255, 255);
-        djui_base_set_color(&checkbox->rect->base, 255, 255, 255, 32);
-        djui_base_set_color(&checkbox->text->base, 229, 241, 251, 255);
-        djui_base_set_color(&checkbox->rectValue->base, 255, 255, 255, 255);
+        djui_base_set_border_color(&checkbox->rect->base, colors->cursorDownBorderColor.r, colors->cursorDownBorderColor.g, colors->cursorDownBorderColor.b, colors->cursorDownBorderColor.a);
+        djui_base_set_color(&checkbox->rect->base, colors->cursorDownRectColor.r, colors->cursorDownRectColor.g, colors->cursorDownRectColor.b, 32);
+        djui_base_set_color(&checkbox->text->base, colors->textColor.r, colors->textColor.g, colors->textColor.b, colors->textColor.a);
+        djui_base_set_color(&checkbox->rectValue->base, colors->textColor.r, colors->textColor.g, colors->textColor.b, colors->textColor.a);
     } else if (gDjuiHovered == base) {
-        djui_base_set_border_color(&checkbox->rect->base, 0, 120, 215, 255);
-        djui_base_set_color(&checkbox->text->base, 229, 241, 251, 255);
-        djui_base_set_color(&checkbox->rectValue->base, 229, 241, 251, 255);
+        djui_base_set_border_color(&checkbox->rect->base, colors->hoveredBorderColor.r, colors->hoveredBorderColor.g, colors->hoveredBorderColor.b, colors->hoveredBorderColor.a);
+        djui_base_set_color(&checkbox->rect->base, colors->hoveredRectColor.r, colors->hoveredRectColor.g, colors->hoveredRectColor.b, 32);
+        djui_base_set_color(&checkbox->text->base, colors->textColor.r, colors->textColor.g, colors->textColor.b, colors->textColor.a);
+        djui_base_set_color(&checkbox->rectValue->base, colors->textColor.r, colors->textColor.g, colors->textColor.b, colors->textColor.a);
     } else {
-        djui_base_set_border_color(&checkbox->rect->base, 173, 173, 173, 255);
+        djui_base_set_border_color(&checkbox->rect->base, colors->defaultBorderColor.r, colors->defaultBorderColor.g, colors->defaultBorderColor.b, colors->defaultBorderColor.a);
         djui_base_set_color(&checkbox->rect->base, 0, 0, 0, 0);
-        djui_base_set_color(&checkbox->text->base, 220, 220, 220, 255);
-        djui_base_set_color(&checkbox->rectValue->base, 220, 220, 220, 255);
+        djui_base_set_color(&checkbox->text->base, colors->textColor.r, colors->textColor.g, colors->textColor.b, colors->textColor.a);
+        djui_base_set_color(&checkbox->rectValue->base, colors->textColor.r, colors->textColor.g, colors->textColor.b, colors->textColor.a);
     }
     djui_base_set_visible(&checkbox->rectValue->base, *checkbox->value);
 }
-
 static void djui_checkbox_get_cursor_hover_location(struct DjuiBase* base, f32* x, f32* y) {
     struct DjuiCheckbox* checkbox = (struct DjuiCheckbox*)base;
     struct DjuiBase* rectBase = &checkbox->rect->base;

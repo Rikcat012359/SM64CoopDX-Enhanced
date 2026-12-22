@@ -86,6 +86,29 @@ enum GraphicsBackend configGraphicsBackend        = GAPI_GL;
 unsigned int configFiltering                      = 2; // 0 = Nearest, 1 = Bilinear, 2 = Trilinear
 bool         configShowFPS                        = false;
 bool         configShowPing                       = false;
+bool         configTabShowNumericPing       = true;
+bool         configTabShowPlayerCount       = true;
+bool         configTabShowConnectionState   = true;
+bool         configTabHighlightHost         = true;
+bool         configTabHighlightLocalPlayer  = true;
+bool         configTabShowDescription       = true;
+bool         configTabShowLocation          = true;
+bool         configTabShowAct               = true;
+bool         configTabColorizeIcons         = true;
+bool         configTabShowCopyButton        = true;
+unsigned int configTabColorTheme             = 0; // 0 follows the selected DJUI theme
+unsigned int configTabIconColorPart          = 0; // legacy option retained for old configs
+unsigned int configTabStyle                 = 0; // classic, compact, cards
+unsigned int configTabPlayerColorTheme      = 0; // follows Cor do TAB
+unsigned int configTabIconMode              = 1; // per-part palette remapping
+unsigned int configTabTextColorMode         = 0; // theme, random, Mario, custom
+unsigned int configTabPlayerTextColorMode   = 0; // per-player, theme, random, Mario, custom
+unsigned int configTabTextR                 = 245;
+unsigned int configTabTextG                 = 245;
+unsigned int configTabTextB                 = 255;
+unsigned int configTabPlayerTextR           = 245;
+unsigned int configTabPlayerTextG           = 245;
+unsigned int configTabPlayerTextB           = 255;
 enum RefreshRateMode configFramerateMode          = RRM_AUTO;
 unsigned int configFrameLimit                     = 60;
 unsigned int configInterpolationMode              = 1;
@@ -260,6 +283,29 @@ static const struct ConfigOption options[] = {
     {.name = "texture_filtering",              .type = CONFIG_TYPE_UINT, .uintValue = &configFiltering},
     {.name = "show_fps",                       .type = CONFIG_TYPE_BOOL, .boolValue = &configShowFPS},
     {.name = "show_ping",                      .type = CONFIG_TYPE_BOOL, .boolValue = &configShowPing},
+    {.name = "tab_show_numeric_ping",         .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowNumericPing},
+    {.name = "tab_show_player_count",         .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowPlayerCount},
+    {.name = "tab_show_connection_state",     .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowConnectionState},
+    {.name = "tab_highlight_host",            .type = CONFIG_TYPE_BOOL, .boolValue = &configTabHighlightHost},
+    {.name = "tab_highlight_local_player",    .type = CONFIG_TYPE_BOOL, .boolValue = &configTabHighlightLocalPlayer},
+    {.name = "tab_show_description",          .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowDescription},
+    {.name = "tab_show_location",             .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowLocation},
+    {.name = "tab_show_act",                  .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowAct},
+    {.name = "tab_colorize_icons",             .type = CONFIG_TYPE_BOOL, .boolValue = &configTabColorizeIcons},
+    {.name = "tab_show_copy_button",            .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowCopyButton},
+    {.name = "tab_color_theme",                .type = CONFIG_TYPE_UINT, .uintValue = &configTabColorTheme},
+    {.name = "tab_icon_color_part",            .type = CONFIG_TYPE_UINT, .uintValue = &configTabIconColorPart},
+    {.name = "tab_style",                     .type = CONFIG_TYPE_UINT, .uintValue = &configTabStyle},
+    {.name = "tab_player_color_theme",         .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerColorTheme},
+    {.name = "tab_icon_mode",                  .type = CONFIG_TYPE_UINT, .uintValue = &configTabIconMode},
+    {.name = "tab_text_color_mode",            .type = CONFIG_TYPE_UINT, .uintValue = &configTabTextColorMode},
+    {.name = "tab_player_text_color_mode",     .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerTextColorMode},
+    {.name = "tab_text_r",                     .type = CONFIG_TYPE_UINT, .uintValue = &configTabTextR},
+    {.name = "tab_text_g",                     .type = CONFIG_TYPE_UINT, .uintValue = &configTabTextG},
+    {.name = "tab_text_b",                     .type = CONFIG_TYPE_UINT, .uintValue = &configTabTextB},
+    {.name = "tab_player_text_r",              .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerTextR},
+    {.name = "tab_player_text_g",              .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerTextG},
+    {.name = "tab_player_text_b",              .type = CONFIG_TYPE_UINT, .uintValue = &configTabPlayerTextB},
     {.name = "framerate_mode",                 .type = CONFIG_TYPE_UINT, .uintValue = &configFramerateMode},
     {.name = "frame_limit",                    .type = CONFIG_TYPE_UINT, .uintValue = &configFrameLimit},
     {.name = "interpolation_mode",             .type = CONFIG_TYPE_UINT, .uintValue = &configInterpolationMode},
@@ -824,6 +870,20 @@ NEXT_OPTION:
     if (configPlayerModel >= CT_MAX) { configPlayerModel = 0; }
 
     if (configDjuiTheme >= DJUI_THEME_MAX) { configDjuiTheme = 0; }
+    if (configTabColorTheme > DJUI_THEME_MAX) { configTabColorTheme = 0; }
+    if (configTabIconColorPart > 2) { configTabIconColorPart = 0; }
+    if (configTabStyle > 2) { configTabStyle = 0; }
+    if (configTabPlayerColorTheme > DJUI_THEME_MAX) { configTabPlayerColorTheme = 0; }
+    if (configTabIconMode > 1) { configTabIconMode = 1; }
+    if (configTabTextColorMode > 3) { configTabTextColorMode = 0; }
+    if (configTabPlayerTextColorMode > 4) { configTabPlayerTextColorMode = 0; }
+    if (configTabTextR > 255) { configTabTextR = 255; }
+    if (configTabTextG > 255) { configTabTextG = 255; }
+    if (configTabTextB > 255) { configTabTextB = 255; }
+    if (configTabPlayerTextR > 255) { configTabPlayerTextR = 255; }
+    if (configTabPlayerTextG > 255) { configTabPlayerTextG = 255; }
+    if (configTabPlayerTextB > 255) { configTabPlayerTextB = 255; }
+
     if (configDjuiScale >= 5) { configDjuiScale = 0; }
 
     if (gCLIOpts.fullscreen == 1) {

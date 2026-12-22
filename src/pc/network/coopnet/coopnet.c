@@ -6,6 +6,7 @@
 #include "pc/network/version.h"
 #include "pc/djui/djui_language.h"
 #include "pc/djui/djui_popup.h"
+#include "pc/djui/djui_panel_join_message.h"
 #include "pc/mods/mods.h"
 #include "pc/utils/misc.h"
 #include "pc/debuglog.h"
@@ -16,6 +17,13 @@
 #ifdef COOPNET
 
 #define MAX_COOPNET_DESCRIPTION_LENGTH 1024
+#define COOPNET_PUBLIC_GAME_NAME "sm64coopdx-enhanced"
+
+static const char* coopnet_get_game_name(const char* password) {
+    return (password == NULL || password[0] == '\0')
+        ? COOPNET_PUBLIC_GAME_NAME
+        : GAME_NAME;
+}
 
 uint64_t gCoopNetDesiredLobby = 0;
 char gCoopNetPassword[64] = "";
@@ -32,7 +40,7 @@ bool ns_coopnet_query(QueryCallbackPtr callback, QueryFinishCallbackPtr finishCa
     gCoopNetCallbacks.OnLobbyListGot = callback;
     gCoopNetCallbacks.OnLobbyListFinish = finishCallback;
     if (coopnet_initialize() != COOPNET_OK) { return false; }
-    if (coopnet_lobby_list_get(GAME_NAME, password) != COOPNET_OK) { return false; }
+    if (coopnet_lobby_list_get(coopnet_get_game_name(password), password) != COOPNET_OK) { return false; }
     return true;
 }
 
@@ -43,7 +51,11 @@ static void coopnet_on_connected(uint64_t userId) {
 static void coopnet_on_disconnected(bool intentional) {
     LOG_INFO("Coopnet shutdown!");
     if (!intentional) {
-        djui_popup_create(DLANG(NOTIF, COOPNET_DISCONNECTED), 2);
+        if (gDjuiPanelJoinMessageVisible) {
+            djui_panel_join_message_error("A conexao com o CoopNet foi interrompida.");
+        } else {
+            djui_popup_create(DLANG(NOTIF, COOPNET_DISCONNECTED), 2);
+        }
     }
     coopnet_shutdown();
     gCoopNetCallbacks.OnLobbyListGot = NULL;
@@ -85,6 +97,7 @@ static void coopnet_on_lobby_joined(uint64_t lobbyId, uint64_t userId, uint64_t 
     coopnet_save_dest_id(userId, destId);
 
     if (userId == coopnet_get_local_user_id() && gNetworkType == NT_CLIENT) {
+        djui_panel_join_message_set_status("Sala localizada e confirmada pelo CoopNet.\nSolicitando ao host a lista de mods e as informações de compatibilidade...");
         network_send_mod_list_request();
     }
 #ifdef DISCORD_SDK
@@ -102,11 +115,28 @@ static void coopnet_on_lobby_left(uint64_t lobbyId, uint64_t userId) {
     }
 }
 
+static void coopnet_show_join_error(const char* message) {
+    if (gDjuiPanelJoinMessageVisible) {
+        djui_panel_join_message_error((char*)message);
+    } else {
+        djui_popup_create((char*)message, 2);
+    }
+}
+
+static void coopnet_fail_join(const char* message) {
+    bool restoreJoinPanel = gDjuiPanelJoinMessageVisible;
+    network_shutdown(false, false, false, false);
+    if (restoreJoinPanel) {
+        djui_panel_join_message_error((char*)message);
+    } else {
+        djui_popup_create((char*)message, 2);
+    }
+}
+
 static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
     switch (error) {
         case MERR_COOPNET_VERSION:
-            djui_popup_create(DLANG(NOTIF, COOPNET_VERSION), 2);
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, COOPNET_VERSION));
             break;
         case MERR_PEER_FAILED:
             {
@@ -119,24 +149,20 @@ static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
                     name = gNetworkPlayers[localIndex].name;
                 }
                 djui_language_replace(DLANG(NOTIF, PEER_FAILED), built, 256, '@', name);
-                djui_popup_create(built, 2);
+                coopnet_show_join_error(built);
             }
             break;
         case MERR_LOBBY_NOT_FOUND:
-            djui_popup_create(DLANG(NOTIF, LOBBY_NOT_FOUND), 2);
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, LOBBY_NOT_FOUND));
             break;
         case MERR_LOBBY_JOIN_FULL:
-            djui_popup_create(DLANG(NOTIF, DISCONNECT_FULL), 2);
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, DISCONNECT_FULL));
             break;
         case MERR_LOBBY_JOIN_FAILED:
-            djui_popup_create(DLANG(NOTIF, LOBBY_JOIN_FAILED), 2);
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, LOBBY_JOIN_FAILED));
             break;
         case MERR_LOBBY_PASSWORD_INCORRECT:
-            djui_popup_create(DLANG(NOTIF, LOBBY_PASSWORD_INCORRECT), 2);
-            network_shutdown(false, false, false, false);
+            coopnet_fail_join(DLANG(NOTIF, LOBBY_PASSWORD_INCORRECT));
             break;
         case MERR_NONE:
         case MERR_MAX:
@@ -212,15 +238,18 @@ void ns_coopnet_update(void) {
             if (sReconnecting) {
                 LOG_INFO("Update lobby");
                 coopnet_populate_description();
-                coopnet_lobby_update(sLocalLobbyId, GAME_NAME, get_version(), configPlayerName, mode, sCoopNetDescription);
+                coopnet_lobby_update(sLocalLobbyId, coopnet_get_game_name(gCoopNetPassword), get_version(), configPlayerName, mode, sCoopNetDescription);
             } else {
                 LOG_INFO("Create lobby");
                 snprintf(gCoopNetPassword, 64, "%s", configPassword);
                 coopnet_populate_description();
-                coopnet_lobby_create(GAME_NAME, get_version(), configPlayerName, mode, (uint16_t)configAmountOfPlayers, gCoopNetPassword, sCoopNetDescription);
+                coopnet_lobby_create(coopnet_get_game_name(gCoopNetPassword), get_version(), configPlayerName, mode, (uint16_t)configAmountOfPlayers, gCoopNetPassword, sCoopNetDescription);
             }
         } else if (sNetworkType == NT_CLIENT) {
             LOG_INFO("Join lobby");
+            djui_panel_join_message_set_status(strlen(gCoopNetPassword) == 0
+                ? "Solicitando entrada na sala pública...\nO CoopNet está encaminhando seu pedido ao host."
+                : "Solicitando entrada na sala privada...\nO CoopNet está encaminhando sua solicitação ao serviço e ao host.");
             coopnet_lobby_join(gCoopNetDesiredLobby, gCoopNetPassword);
         }
         sNetworkType = NT_NONE;

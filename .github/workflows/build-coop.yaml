@@ -51,7 +51,7 @@ jobs:
       - name: Package Windows build
         run: |
           cd ./build/us_pc
-          zip -r sm64coopdx_Windows_1.5.1.zip dynos lang mods palettes coop.map discord_game_sdk.dll sm64coopdx.exe
+          zip -r sm64coopdx_Windows_1.5.1.zip dynos lang mods fmods palettes coop.map discord_game_sdk.dll sm64coopdx.exe
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4

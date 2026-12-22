@@ -59,9 +59,9 @@ void djui_panel_menu_back(UNUSED struct DjuiBase* base) {
     djui_panel_back();
 }
 
-struct DjuiThreePanel* djui_panel_menu_create(char* headerText, bool forcedLeftSide) {
+static struct DjuiThreePanel* djui_panel_menu_create_internal(char* headerText, bool forcedLeftSide, bool forceCoopDxFont) {
     struct DjuiThreePanel* panel = djui_three_panel_create(&gDjuiRoot->base, 64, 0, 0);
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     struct DjuiThreePanelTheme three = theme->threePanels;
     bool center = !forcedLeftSide && configDjuiThemeCenter;
     f32 widthMultiplier = center ? DJUI_THEME_CENTERED_WIDTH : 1.0f;
@@ -75,12 +75,12 @@ struct DjuiThreePanel* djui_panel_menu_create(char* headerText, bool forcedLeftS
     djui_base_set_border_width(&panel->base, 8);
     djui_base_set_padding(&panel->base, 16, 16, 16, 16);
     {
-        bool hudFontHeader = gDjuiThemes[configDjuiTheme]->panels.hudFontHeader;
-        if (!hudFontHeader) { generate_rainbow_text(headerText); }
-        struct DjuiText* header = djui_text_create(&panel->base, hudFontHeader ? headerText : sRainbowText);
+        bool hudFontHeader = !forceCoopDxFont && djui_theme_get_current()->panels.hudFontHeader;
+        if (!hudFontHeader && !forceCoopDxFont) { generate_rainbow_text(headerText); }
+        struct DjuiText* header = djui_text_create(&panel->base, (hudFontHeader || forceCoopDxFont) ? headerText : sRainbowText);
         djui_base_set_size_type(&header->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
         djui_base_set_size(&header->base, 1.0f, 1.0f);
-        if (hudFontHeader) {
+        if (hudFontHeader || forceCoopDxFont) {
             djui_base_set_color(&header->base, 255, 255, 255, 255);
         } else {
             djui_base_set_color(&header->base, 255, 8, 0, 255);
@@ -88,10 +88,11 @@ struct DjuiThreePanel* djui_panel_menu_create(char* headerText, bool forcedLeftS
         djui_base_set_location(&header->base, 0, DJUI_PANEL_HEADER_OFFSET);
         djui_text_set_alignment(header, DJUI_HALIGN_CENTER, DJUI_VALIGN_BOTTOM);
         djui_text_set_font(header, hudFontHeader ? gDjuiFonts[2] : gDjuiFonts[1]);
+        if (forceCoopDxFont) { djui_text_set_drop_shadow(header, 0, 0, 0, 255); }
         if (configExCoopTheme) {
             djui_text_set_font_scale(header, gDjuiFonts[1]->defaultFontScale);
         } else {
-            djui_text_set_font_scale(header, gDjuiFonts[1]->defaultFontScale * (hudFontHeader ? 0.7f : 1.0f) * (strlen(headerText) > 15 ? 0.9f : 1.0f));
+            djui_text_set_font_scale(header, gDjuiFonts[1]->defaultFontScale * ((hudFontHeader && !forceCoopDxFont) ? 0.7f : 1.0f) * (strlen(headerText) > 15 ? 0.9f : 1.0f));
         }
 
         struct DjuiFlowLayout* body = djui_flow_layout_create(&panel->base);
@@ -103,4 +104,13 @@ struct DjuiThreePanel* djui_panel_menu_create(char* headerText, bool forcedLeftS
         djui_flow_layout_set_flow_direction(body, DJUI_FLOW_DIR_DOWN);
     }
     return panel;
+}
+
+
+struct DjuiThreePanel* djui_panel_menu_create(char* headerText, bool forcedLeftSide) {
+    return djui_panel_menu_create_internal(headerText, forcedLeftSide, true);
+}
+
+struct DjuiThreePanel* djui_panel_menu_create_coopdx(char* headerText, bool forcedLeftSide) {
+    return djui_panel_menu_create_internal(headerText, forcedLeftSide, true);
 }

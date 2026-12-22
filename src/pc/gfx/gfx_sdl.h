@@ -6,5 +6,6 @@
 extern struct GfxWindowManagerAPI gfx_sdl;
 
 bool gfx_sdl_check_opengl_compatibility(void);
+void gfx_sdl_show_notification(const char* title, const char* message);
 
 #endif

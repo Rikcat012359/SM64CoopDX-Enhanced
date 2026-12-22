@@ -703,7 +703,7 @@ bool smlua_call_event_hooks_HOOK_ON_PACKET_RECEIVE(s32 modIndex, s32 valueIndex)
 
     struct LuaHookedEvent *hook = &sHookedEvents[HOOK_ON_PACKET_RECEIVE];
     for (int i = 0; i < hook->count; i++) {
-        if (hook->mod[i]->index != modIndex) { continue; }
+        if (hook->mod[i]->networkIndex != modIndex) { continue; }
         s32 prevTop = lua_gettop(L);
 
         // push the callback onto the stack
@@ -1843,7 +1843,7 @@ bool smlua_call_event_hooks_HOOK_ON_PACKET_BYTESTRING_RECEIVE(s32 modIndex, s32 
 
     struct LuaHookedEvent *hook = &sHookedEvents[HOOK_ON_PACKET_BYTESTRING_RECEIVE];
     for (int i = 0; i < hook->count; i++) {
-        if (hook->mod[i]->index != modIndex) { continue; }
+        if (hook->mod[i]->networkIndex != modIndex) { continue; }
         s32 prevTop = lua_gettop(L);
 
         // push the callback onto the stack

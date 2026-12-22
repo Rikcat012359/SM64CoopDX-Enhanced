@@ -4,6 +4,7 @@
 #include "djui_panel_pause.h"
 #include "djui_panel_modlist.h"
 #include "djui_panel_playerlist.h"
+#include "djui_cursor.h"
 
 #include "pc/controller/controller_sdl.h"
 #include "pc/controller/controller_mouse.h"
@@ -34,6 +35,26 @@ bool gInteractableOverridePad         = false;
 OSContPad gInteractablePad            = { 0 };
 static OSContPad sLastInteractablePad = { 0 };
 static int sLastMouseButtons          = 0;
+static bool sPlayerListKeyHeld = false;
+
+static void djui_interactable_playerlist_set_visible(bool visible) {
+    if (gDjuiPlayerList == NULL) { return; }
+    if (visible && (gDjuiInMainMenu || gNetworkType == NT_NONE || gDjuiPanelPauseCreated || !gServerSettings.enablePlayerList)) { return; }
+    if (gDjuiPlayerList->base.visible == visible) { return; }
+
+    djui_base_set_visible(&gDjuiPlayerList->base, visible);
+    if (gDjuiModList != NULL) {
+        djui_base_set_visible(&gDjuiModList->base, visible);
+    }
+    gAttemptingToOpenPlayerlist = visible;
+    djui_cursor_set_mouse_controlled(visible);
+}
+
+void djui_interactable_playerlist_close(void) {
+    djui_interactable_playerlist_set_visible(false);
+    sKeyboardHoldDirection = PAD_HOLD_DIR_NONE;
+    sKeyboardButtons = 0;
+}
 
 static void djui_interactable_update_style(struct DjuiBase* base) {
     if (base               == NULL) { return; }
@@ -200,6 +221,31 @@ bool djui_interactable_on_key_down(int scancode) {
         return true;
     }
 
+    if (gDjuiPlayerList != NULL && !gDjuiInMainMenu && gNetworkType != NT_NONE) {
+        bool playerListKey = (scancode == SCANCODE_TAB);
+        for (int i = 0; i < MAX_BINDS; i++) {
+            if (scancode == (int)configKeyPlayerList[i]) { playerListKey = true; }
+        }
+        if (playerListKey) {
+            if (!sPlayerListKeyHeld) {
+                sPlayerListKeyHeld = true;
+                djui_interactable_playerlist_set_visible(!gDjuiPlayerList->base.visible);
+            }
+            return true;
+        }
+
+        if (gDjuiPlayerList->base.visible) {
+            bool closePlayerList = (scancode == SCANCODE_B);
+            for (int i = 0; i < MAX_BINDS; i++) {
+                if (scancode == (int)configKeyB[i]) { closePlayerList = true; }
+            }
+            if (closePlayerList) {
+                djui_interactable_playerlist_close();
+                return true;
+            }
+        }
+    }
+
     if (!gDjuiChatBoxFocus) {
         for (int i = 0; i < MAX_BINDS; i++) {
             if (scancode == (int)configKeyConsole[i]) {
@@ -240,42 +286,23 @@ bool djui_interactable_on_key_down(int scancode) {
         }
     }
 
-    if ((gDjuiPlayerList != NULL || gDjuiModList != NULL)) {
-        for (int i = 0; i < MAX_BINDS; i++) {
-            if (scancode == (int)configKeyPlayerList[i] && !gDjuiInMainMenu && gNetworkType != NT_NONE) {
-                if (gServerSettings.enablePlayerList) {
-                    if (gDjuiPlayerList != NULL) {
-                        djui_base_set_visible(&gDjuiPlayerList->base, true);
-                    }
-                    if (gDjuiModList != NULL) {
-                        djui_base_set_visible(&gDjuiModList->base, true);
-                    }
-                }
-                gAttemptingToOpenPlayerlist = true;
-                break;
-            }
-            if (gDjuiPlayerList->base.visible) {
-                if (scancode == (int)configKeyNextPage[i]) {
-                    sPageIndex++;
-                    if (sPageIndex > ((network_player_connected_count() - 1) / sPlayerListSize)) {
-                        sPageIndex = 0;
-                    }
+    if (gDjuiPlayerList != NULL && !gDjuiInMainMenu && gNetworkType != NT_NONE) {
+        if (gDjuiPlayerList->base.visible) {
+            u8 pageCount = djui_panel_playerlist_get_page_count();
+            for (int i = 0; i < MAX_BINDS; i++) {
+                if (scancode == (int)configKeyNextPage[i] && pageCount > 1) {
+                    sPageIndex = (sPageIndex + 1) % pageCount;
                     break;
                 }
-                if (scancode == (int)configKeyPrevPage[i]) {
-                    if (sPageIndex == 0) {
-                        sPageIndex = ((network_player_connected_count() - 1) / sPlayerListSize);
-                    }
-                    else {
-                        sPageIndex--;
-                    }
+                if (scancode == (int)configKeyPrevPage[i] && pageCount > 1) {
+                    sPageIndex = (sPageIndex == 0) ? pageCount - 1 : sPageIndex - 1;
                     break;
                 }
             }
         }
     }
 
-    if (gDjuiChatBoxFocus || djui_panel_is_active()) {
+    if (gDjuiChatBoxFocus || djui_panel_is_active() || (gDjuiPlayerList != NULL && gDjuiPlayerList->base.visible)) {
         switch (scancode) {
             case SCANCODE_UP:    sKeyboardHoldDirection = PAD_HOLD_DIR_UP;    return true;
             case SCANCODE_DOWN:  sKeyboardHoldDirection = PAD_HOLD_DIR_DOWN;  return true;
@@ -297,18 +324,10 @@ void djui_interactable_on_key_up(int scancode) {
         sPendingConsoleToggleScancode = -1;
     }
 
-    if (gDjuiPlayerList != NULL || gDjuiModList != NULL) {
-        for (int i = 0; i < MAX_BINDS; i++) {
-            if (scancode == (int)configKeyPlayerList[i]) {
-                if (gDjuiPlayerList != NULL) {
-                    djui_base_set_visible(&gDjuiPlayerList->base, false);
-                }
-                if (gDjuiModList != NULL) {
-                    djui_base_set_visible(&gDjuiModList->base, false);
-                }
-                gAttemptingToOpenPlayerlist = false;
-                break;
-            }
+    for (int i = 0; i < MAX_BINDS; i++) {
+        if (scancode == SCANCODE_TAB || scancode == (int)configKeyPlayerList[i]) {
+            sPlayerListKeyHeld = false;
+            break;
         }
     }
 

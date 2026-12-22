@@ -20,7 +20,7 @@ void network_send_lua_custom(bool broadcast) {
         LOG_LUA_LINE("Could not figure out the current active mod!");
         return;
     }
-    u16 modIndex = gLuaActiveMod->index;
+    u16 modIndex = gLuaActiveMod->networkIndex;
 
     // get local index
     s32 toLocalIndex = 0;
@@ -151,7 +151,7 @@ void network_send_lua_custom_bytestring(bool broadcast) {
         LOG_LUA_LINE("Could not figure out the current active mod!");
         return;
     }
-    u16 modIndex = gLuaActiveMod->index;
+    u16 modIndex = gLuaActiveMod->networkIndex;
 
     // get local index
     s32 toLocalIndex = 0;

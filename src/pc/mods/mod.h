@@ -38,9 +38,11 @@ struct Mod {
     char basePath[SYS_MAX_PATH];
     struct ModFile* files;
     s32 index;
+    u16 networkIndex;
     u16 fileCount;
     u16 fileCapacity;
     bool isDirectory;
+    bool isForceMod;
     bool enabled;
     bool selectable;
     bool renderBehindHud;

@@ -38,6 +38,7 @@ bool gCurrentlyJoining = false;
 
 void network_send_join_request(void) {
     SOFT_ASSERT(gNetworkType == NT_CLIENT);
+    djui_panel_join_message_set_status("Arquivos preparados e conferidos.\nEnviando seus dados ao servidor para solicitar a entrada na partida...");
 
     gNetworkSentJoin = true;
     gOverrideEeprom = eeprom;
@@ -136,6 +137,8 @@ void network_send_join(struct Packet* joinRequestPacket) {
 
 void network_receive_join(struct Packet* p) {
     SOFT_ASSERT(gNetworkType == NT_CLIENT);
+    djui_panel_join_message_set_status("Entrada aceita pelo servidor.\nCarregando o mundo, os jogadores conectados e as configurações da partida...");
+    gDownloadProgress = 1.0f;
     if (gNetworkPlayerLocal != NULL) { return; }
     LOG_INFO("received join packet");
     gCurrentlyJoining = true;
