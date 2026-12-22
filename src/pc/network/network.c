@@ -560,6 +560,8 @@ void network_update_coopnet(void) {
 #endif
 
 void network_update(void) {
+    djui_panel_join_message_check_timeout();
+
     if (gNetworkStartupTimer > 0) {
         gNetworkStartupTimer--;
     }

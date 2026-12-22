@@ -6,20 +6,54 @@
 #include "pc/network/network.h"
 #include "pc/utils/misc.h"
 #include "pc/configfile.h"
+#include <string.h>
 
 #define DJUI_JOIN_MESSAGE_ELAPSE 60
 bool gDjuiPanelJoinMessageVisible = false;
 float gDownloadProgress = 0;
 float gDownloadProgressInf = 0;
 char gDownloadEstimate[DOWNLOAD_ESTIMATE_LENGTH] = "";
+char gDownloadStatus[DOWNLOAD_STATUS_LENGTH] = "";
 
 static struct DjuiText* sPanelText = NULL;
+static struct DjuiText* sStatusText = NULL;
 static bool sDisplayingError = false;
+static bool sPublicLobbyConnection = false;
+static bool sJoinTimedOut = false;
+static f32 sLastStatusUpdate = 0;
+
+void djui_panel_join_message_set_public_lobby(bool isPublic) {
+    sPublicLobbyConnection = isPublic;
+}
+
+void djui_panel_join_message_set_status(const char* status) {
+    snprintf(gDownloadStatus, sizeof(gDownloadStatus), "%s", status ? status : "");
+    sLastStatusUpdate = clock_elapsed();
+    sJoinTimedOut = false;
+}
+
+void djui_panel_join_message_check_timeout(void) {
+    if (!gDjuiPanelJoinMessageVisible || sDisplayingError || sJoinTimedOut || gDownloadStatus[0] == '\\0') {
+        return;
+    }
+    if ((clock_elapsed() - sLastStatusUpdate) < 45.0f) { return; }
+
+    if (sPublicLobbyConnection) {
+        snprintf(gDownloadStatus, sizeof(gDownloadStatus),
+                 "Sem resposta do CoopNet. Salas publicas podem recusar builds modificadas; use uma build oficial para esses lobbies.");
+    } else {
+        snprintf(gDownloadStatus, sizeof(gDownloadStatus),
+                 "Sem resposta do servidor. Verifique a conexao e tente novamente.");
+    }
+    sJoinTimedOut = true;
+}
 
 
 void djui_panel_join_message_error(char* message) {
     djui_panel_join_message_create(NULL);
     sDisplayingError = true;
+    gDownloadStatus[0] = '\\0';
+    if (sStatusText != NULL) { djui_text_set_text(sStatusText, ""); }
     djui_text_set_text(sPanelText, message);
 }
 
@@ -36,6 +70,11 @@ bool djui_panel_join_message_back(struct DjuiBase* caller) {
 }
 
 void djui_panel_join_message_render_pre(struct DjuiBase* base, UNUSED bool* unused) {
+    if (sStatusText != NULL && !sDisplayingError) {
+        if (strcmp(sStatusText->message ? sStatusText->message : "", gDownloadStatus) != 0) {
+            djui_text_set_text(sStatusText, gDownloadStatus);
+        }
+    }
     if (sDisplayingError) { return; }
     struct DjuiText* text1 = (struct DjuiText*)base;
     u16 lastElapse = (base->tag / DJUI_JOIN_MESSAGE_ELAPSE);
@@ -61,6 +100,12 @@ void djui_panel_join_message_create(struct DjuiBase* caller) {
 
     struct DjuiThreePanel* panel = djui_panel_menu_create(DLANG(JOIN_MESSAGE, JOINING), true);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
+    gDownloadStatus[0] = '\\0';
+    sLastStatusUpdate = clock_elapsed();
+    sJoinTimedOut = false;
+    sDisplayingError = false;
+    sPanelText = NULL;
+    sStatusText = NULL;
     {
         snprintf(gDownloadEstimate, 32, " ");
         struct DjuiText* text1 = djui_text_create(body, "\n...");
@@ -77,6 +122,14 @@ void djui_panel_join_message_create(struct DjuiBase* caller) {
 
         gDownloadProgress = 0;
         djui_progress_bar_create(body, &gDownloadProgress, 0.0f, 1.0f, false);
+
+        sStatusText = djui_text_create(body, "");
+        djui_base_set_size_type(&sStatusText->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
+        djui_base_set_size(&sStatusText->base, 1.0f, 44.0f);
+        djui_base_set_color(&sStatusText->base, 220, 220, 220, 255);
+        djui_text_set_alignment(sStatusText, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
+        djui_text_set_font(sStatusText, gDjuiFonts[0]);
+        djui_text_set_font_scale(sStatusText, gDjuiFonts[0]->defaultFontScale * 0.65f);
 
         djui_button_create(body, DLANG(MENU, CANCEL), DJUI_BUTTON_STYLE_BACK, djui_panel_join_message_cancel);
     }

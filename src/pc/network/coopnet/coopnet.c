@@ -6,6 +6,7 @@
 #include "pc/network/version.h"
 #include "pc/djui/djui_language.h"
 #include "pc/djui/djui_popup.h"
+#include "pc/djui/djui_panel_join_message.h"
 #include "pc/mods/mods.h"
 #include "pc/utils/misc.h"
 #include "pc/debuglog.h"
@@ -43,7 +44,11 @@ static void coopnet_on_connected(uint64_t userId) {
 static void coopnet_on_disconnected(bool intentional) {
     LOG_INFO("Coopnet shutdown!");
     if (!intentional) {
-        djui_popup_create(DLANG(NOTIF, COOPNET_DISCONNECTED), 2);
+        if (gDjuiPanelJoinMessageVisible) {
+            djui_panel_join_message_error("A conexao com o CoopNet foi interrompida.");
+        } else {
+            djui_popup_create(DLANG(NOTIF, COOPNET_DISCONNECTED), 2);
+        }
     }
     coopnet_shutdown();
     gCoopNetCallbacks.OnLobbyListGot = NULL;
@@ -85,6 +90,7 @@ static void coopnet_on_lobby_joined(uint64_t lobbyId, uint64_t userId, uint64_t 
     coopnet_save_dest_id(userId, destId);
 
     if (userId == coopnet_get_local_user_id() && gNetworkType == NT_CLIENT) {
+        djui_panel_join_message_set_status("Sala encontrada. Solicitando a lista de mods do servidor...");
         network_send_mod_list_request();
     }
 #ifdef DISCORD_SDK
@@ -102,10 +108,18 @@ static void coopnet_on_lobby_left(uint64_t lobbyId, uint64_t userId) {
     }
 }
 
+static void coopnet_show_join_error(const char* message) {
+    if (gDjuiPanelJoinMessageVisible) {
+        djui_panel_join_message_error((char*)message);
+    } else {
+        djui_popup_create((char*)message, 2);
+    }
+}
+
 static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
     switch (error) {
         case MERR_COOPNET_VERSION:
-            djui_popup_create(DLANG(NOTIF, COOPNET_VERSION), 2);
+            coopnet_show_join_error(DLANG(NOTIF, COOPNET_VERSION));
             network_shutdown(false, false, false, false);
             break;
         case MERR_PEER_FAILED:
@@ -119,23 +133,23 @@ static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
                     name = gNetworkPlayers[localIndex].name;
                 }
                 djui_language_replace(DLANG(NOTIF, PEER_FAILED), built, 256, '@', name);
-                djui_popup_create(built, 2);
+                coopnet_show_join_error(built);
             }
             break;
         case MERR_LOBBY_NOT_FOUND:
-            djui_popup_create(DLANG(NOTIF, LOBBY_NOT_FOUND), 2);
+            coopnet_show_join_error(DLANG(NOTIF, LOBBY_NOT_FOUND));
             network_shutdown(false, false, false, false);
             break;
         case MERR_LOBBY_JOIN_FULL:
-            djui_popup_create(DLANG(NOTIF, DISCONNECT_FULL), 2);
+            coopnet_show_join_error(DLANG(NOTIF, DISCONNECT_FULL));
             network_shutdown(false, false, false, false);
             break;
         case MERR_LOBBY_JOIN_FAILED:
-            djui_popup_create(DLANG(NOTIF, LOBBY_JOIN_FAILED), 2);
+            coopnet_show_join_error(DLANG(NOTIF, LOBBY_JOIN_FAILED));
             network_shutdown(false, false, false, false);
             break;
         case MERR_LOBBY_PASSWORD_INCORRECT:
-            djui_popup_create(DLANG(NOTIF, LOBBY_PASSWORD_INCORRECT), 2);
+            coopnet_show_join_error(DLANG(NOTIF, LOBBY_PASSWORD_INCORRECT));
             network_shutdown(false, false, false, false);
             break;
         case MERR_NONE:
@@ -221,6 +235,9 @@ void ns_coopnet_update(void) {
             }
         } else if (sNetworkType == NT_CLIENT) {
             LOG_INFO("Join lobby");
+            djui_panel_join_message_set_status(strlen(gCoopNetPassword) == 0
+                ? "Solicitando entrada na sala publica..."
+                : "Solicitando entrada na sala privada...");
             coopnet_lobby_join(gCoopNetDesiredLobby, gCoopNetPassword);
         }
         sNetworkType = NT_NONE;

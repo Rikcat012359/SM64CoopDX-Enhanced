@@ -66,12 +66,23 @@ static void djui_lobby_on_hover_end(UNUSED struct DjuiBase* base) {
 }
 
 void djui_panel_join_lobby(struct DjuiBase* caller) {
+    bool publicLobby = (sPassword == NULL || sPassword[0] == '\\0');
     gCoopNetDesiredLobby = (uint64_t)caller->tag;
-    snprintf(gCoopNetPassword, 64, "%s", sPassword);
+    snprintf(gCoopNetPassword, 64, "%s", sPassword ? sPassword : "");
+
+    djui_panel_join_message_set_public_lobby(publicLobby);
+    djui_panel_join_message_create(caller);
+    djui_panel_join_message_set_status(publicLobby
+        ? "Conectando ao CoopNet para entrar na sala publica..."
+        : "Conectando ao CoopNet para entrar na sala privada...");
+
     network_reset_reconnect_and_rehost();
     network_set_system(NS_COOPNET);
-    network_init(NT_CLIENT, false);
-    djui_panel_join_message_create(caller);
+    if (!network_init(NT_CLIENT, false)) {
+        djui_panel_join_message_error("Nao foi possivel iniciar a conexao CoopNet.");
+        return;
+    }
+    djui_panel_join_message_set_status("Aguardando o CoopNet confirmar a entrada na sala...");
 }
 
 void djui_panel_join_query(uint64_t aLobbyId, UNUSED uint64_t aOwnerId, uint16_t aConnections, uint16_t aMaxConnections, UNUSED const char* aGame, const char* aVersion, const char* aHostName, const char* aMode, const char* aDescription) {

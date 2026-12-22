@@ -192,9 +192,15 @@ void djui_panel_join_direct_do_join(struct DjuiBase* caller) {
     }
     network_reset_reconnect_and_rehost();
     djui_panel_join_direct_ip_text_set_new();
-    network_set_system(NS_SOCKET);
-    network_init(NT_CLIENT, false);
+    djui_panel_join_message_set_public_lobby(false);
     djui_panel_join_message_create(caller);
+    djui_panel_join_message_set_status("Conectando ao endereco informado...");
+    network_set_system(NS_SOCKET);
+    if (!network_init(NT_CLIENT, false)) {
+        djui_panel_join_message_error("Nao foi possivel iniciar a conexao direta.");
+        return;
+    }
+    djui_panel_join_message_set_status("Aguardando resposta do servidor...");
 }
 
 void djui_panel_join_direct_create(struct DjuiBase* caller) {

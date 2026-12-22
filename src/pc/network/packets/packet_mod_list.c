@@ -9,6 +9,7 @@
 
 void network_send_mod_list_request(void) {
     SOFT_ASSERT(gNetworkType == NT_CLIENT);
+    djui_panel_join_message_set_status("Solicitando a lista de mods do servidor...");
     mods_clear(&gActiveMods);
     mods_clear(&gRemoteMods);
 
@@ -143,6 +144,7 @@ void network_receive_mod_list(struct Packet* p) {
     LOG_INFO("client has version: %s", version);
 
     // verify version
+    djui_panel_join_message_set_status("Lista recebida. Conferindo a versao do servidor...");
     char remoteVersion[MAX_VERSION_LENGTH] = { 0 };
     packet_read(p, &remoteVersion, sizeof(u8) * MAX_VERSION_LENGTH);
     LOG_INFO("server has version: %s", version);
@@ -156,12 +158,22 @@ void network_receive_mod_list(struct Packet* p) {
     }
 
     packet_read(p, &gRemoteMods.entryCount, sizeof(u16));
-    gRemoteMods.entries = calloc(gRemoteMods.entryCount, sizeof(struct Mod*));
-    if (gRemoteMods.entries == NULL) {
+    gRemoteMods.entries = gRemoteMods.entryCount
+        ? calloc(gRemoteMods.entryCount, sizeof(struct Mod*))
+        : NULL;
+    if (gRemoteMods.entryCount > 0 && gRemoteMods.entries == NULL) {
         LOG_ERROR("Failed to allocate remote mod entries");
+        djui_panel_join_message_error("Nao foi possivel reservar memoria para a lista de mods.");
         return;
     }
 
+    char status[DOWNLOAD_STATUS_LENGTH] = { 0 };
+    if (gRemoteMods.entryCount == 0) {
+        snprintf(status, sizeof(status), "Servidor sem mods de rede. Preparando entrada...");
+    } else {
+        snprintf(status, sizeof(status), "Servidor anunciou %u mods. Preparando a lista...", gRemoteMods.entryCount);
+    }
+    djui_panel_join_message_set_status(status);
     LOG_INFO("received mod list (%u):", gRemoteMods.entryCount);
 }
 
@@ -230,6 +242,9 @@ void network_receive_mod_list_entry(struct Packet* p) {
     packet_read(p, &mod->pausable, sizeof(u8));
     packet_read(p, &mod->ignoreScriptWarnings, sizeof(u8));
     normalize_path(mod->relativePath);
+    char status[DOWNLOAD_STATUS_LENGTH] = { 0 };
+    snprintf(status, sizeof(status), "Preparando mod: %s...", mod->name);
+    djui_panel_join_message_set_status(status);
     LOG_INFO("    '%s': %llu", mod->name, (u64)mod->size);
 
     // figure out base path
@@ -255,9 +270,10 @@ void network_receive_mod_list_entry(struct Packet* p) {
 
     // get file count and allocate them
     packet_read(p, &mod->fileCount, sizeof(u16));
-    mod->files = calloc(mod->fileCount, sizeof(struct ModFile));
-    if (mod->files == NULL) {
+    mod->files = mod->fileCount ? calloc(mod->fileCount, sizeof(struct ModFile)) : NULL;
+    if (mod->fileCount > 0 && mod->files == NULL) {
         LOG_ERROR("Failed to allocate mod files!");
+        djui_panel_join_message_error("Nao foi possivel reservar memoria para os arquivos do mod.");
         return;
     }
 }
@@ -334,5 +350,8 @@ void network_receive_mod_list_done(struct Packet* p) {
     }
     gRemoteMods.size = totalSize;
 
+    djui_panel_join_message_set_status(totalSize == 0
+        ? "Nenhum arquivo de mod precisa ser baixado. Entrando na partida..."
+        : "Lista pronta. Conferindo cache e iniciando downloads...");
     network_start_download_requests();
 }
