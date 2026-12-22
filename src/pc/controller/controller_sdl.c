@@ -208,6 +208,35 @@ static inline void update_analog_stick(s8 *stick_x, s8 *stick_y,
 extern s16 gMenuMode;
 static bool sPlayerListInputLock = false;
 
+static void controller_sdl_apply_playerlist_input_lock(OSContPad* pad, bool playerListOpenAtStart) {
+    bool playerListOpenNow = gDjuiPlayerList != NULL && gDjuiPlayerList->base.visible;
+    if (playerListOpenAtStart || playerListOpenNow) {
+        sPlayerListInputLock = true;
+    }
+
+    if (!sPlayerListInputLock) { return; }
+
+    bool hasInput = pad->button != 0 || pad->stick_x != 0 || pad->stick_y != 0 ||
+                    pad->ext_stick_x != 0 || pad->ext_stick_y != 0;
+    if (playerListOpenAtStart || playerListOpenNow) {
+        // Keep only Start so the original SM64 pause menu can still be opened.
+        pad->button &= START_BUTTON;
+        pad->stick_x = 0;
+        pad->stick_y = 0;
+        pad->ext_stick_x = 0;
+        pad->ext_stick_y = 0;
+    } else if (hasInput) {
+        // Do not leak a held button through the frame that closes the TAB.
+        pad->button = 0;
+        pad->stick_x = 0;
+        pad->stick_y = 0;
+        pad->ext_stick_x = 0;
+        pad->ext_stick_y = 0;
+    } else {
+        sPlayerListInputLock = false;
+    }
+}
+
 static void controller_sdl_read(OSContPad *pad) {
     if (!init_ok) { return; }
     bool playerListOpenAtStart = gDjuiPlayerList != NULL && gDjuiPlayerList->base.visible;
@@ -244,7 +273,7 @@ static void controller_sdl_read(OSContPad *pad) {
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, sBackgroundGamepad ? "1" : "0");
     }
 
-    if (configDisableGamepads) { return; }
+    if (configDisableGamepads) { controller_sdl_apply_playerlist_input_lock(pad, playerListOpenAtStart); return; }
 
     SDL_GameControllerUpdate();
 
@@ -267,7 +296,7 @@ static void controller_sdl_read(OSContPad *pad) {
             }
         } else {
             sdl_joystick = SDL_JoystickOpen(configGamepadNumber);
-            if (!sdl_joystick) { return; }
+            if (!sdl_joystick) { controller_sdl_apply_playerlist_input_lock(pad, playerListOpenAtStart); return; }
         }
     }
 
@@ -348,32 +377,7 @@ static void controller_sdl_read(OSContPad *pad) {
     update_analog_stick(&pad->stick_x, &pad->stick_y, leftx, lefty);
     update_analog_stick(&pad->ext_stick_x, &pad->ext_stick_y, rightx, righty);
 
-    bool playerListOpenNow = gDjuiPlayerList != NULL && gDjuiPlayerList->base.visible;
-    if (playerListOpenAtStart || playerListOpenNow) {
-        sPlayerListInputLock = true;
-    }
-
-    if (sPlayerListInputLock) {
-        bool hasInput = pad->button != 0 || pad->stick_x != 0 || pad->stick_y != 0 ||
-                        pad->ext_stick_x != 0 || pad->ext_stick_y != 0;
-        if (playerListOpenAtStart || playerListOpenNow) {
-            // Keep only Start so the original SM64 pause menu can still be opened.
-            pad->button &= START_BUTTON;
-            pad->stick_x = 0;
-            pad->stick_y = 0;
-            pad->ext_stick_x = 0;
-            pad->ext_stick_y = 0;
-        } else if (hasInput) {
-            // Do not leak a held button through the frame that closes the TAB.
-            pad->button = 0;
-            pad->stick_x = 0;
-            pad->stick_y = 0;
-            pad->ext_stick_x = 0;
-            pad->ext_stick_y = 0;
-        } else {
-            sPlayerListInputLock = false;
-        }
-    }
+    controller_sdl_apply_playerlist_input_lock(pad, playerListOpenAtStart);
 }
 
 static void controller_sdl_rumble_play(f32 strength, f32 length) {
