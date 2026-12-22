@@ -14,8 +14,10 @@
 #include "menu/file_select.h"
 #include "pc/djui/djui.h"
 #include "pc/djui/djui_panel_pause.h"
+#include "pc/djui/djui_panel_playerlist.h"
 
 static int keyboard_buttons_down;
+static bool sPlayerListInputLock = false;
 
 #define MAX_KEYBINDS 64
 static int keyboard_mapping[MAX_KEYBINDS][2];
@@ -111,6 +113,21 @@ static void keyboard_init(void) {
 }
 
 static void keyboard_read(OSContPad *pad) {
+    bool playerListOpen = gDjuiPlayerList != NULL && gDjuiPlayerList->base.visible;
+    if (playerListOpen) {
+        sPlayerListInputLock = true;
+        keyboard_buttons_down &= START_BUTTON;
+        pad->button |= keyboard_buttons_down;
+        return;
+    }
+    if (sPlayerListInputLock) {
+        if (keyboard_buttons_down != 0) {
+            keyboard_buttons_down = 0;
+            return;
+        }
+        sPlayerListInputLock = false;
+    }
+
     pad->button |= keyboard_buttons_down;
     const u32 xstick = keyboard_buttons_down & STICK_XMASK;
     const u32 ystick = keyboard_buttons_down & STICK_YMASK;

@@ -108,7 +108,7 @@ static struct DjuiThreePanel* djui_panel_menu_create_internal(char* headerText, 
 
 
 struct DjuiThreePanel* djui_panel_menu_create(char* headerText, bool forcedLeftSide) {
-    return djui_panel_menu_create_internal(headerText, forcedLeftSide, false);
+    return djui_panel_menu_create_internal(headerText, forcedLeftSide, true);
 }
 
 struct DjuiThreePanel* djui_panel_menu_create_coopdx(char* headerText, bool forcedLeftSide) {

@@ -25,6 +25,7 @@
 #include "pc/lua/utils/smlua_misc_utils.h"
 #include "pc/djui/djui.h"
 #include "pc/djui/djui_panel_pause.h"
+#include "pc/djui/djui_panel_playerlist.h"
 #include "pc/djui/djui_hud_utils.h"
 
 #define MAX_JOYBINDS 32
@@ -205,10 +206,13 @@ static inline void update_analog_stick(s8 *stick_x, s8 *stick_y,
 }
 
 extern s16 gMenuMode;
+static bool sPlayerListInputLock = false;
+
 static void controller_sdl_read(OSContPad *pad) {
     if (!init_ok) { return; }
+    bool playerListOpenAtStart = gDjuiPlayerList != NULL && gDjuiPlayerList->base.visible;
 
-    if ((gNewCamera.isMouse || get_first_person_enabled() || gDjuiHudLockMouse) && !is_game_paused() && !gDjuiPanelPauseCreated && !gDjuiInMainMenu && !gDjuiChatBoxFocus && !gDjuiConsoleFocus && gWindowApi->has_focus()) {
+    if ((gNewCamera.isMouse || get_first_person_enabled() || gDjuiHudLockMouse) && !is_game_paused() && !gDjuiPanelPauseCreated && !playerListOpenAtStart && !gDjuiInMainMenu && !gDjuiChatBoxFocus && !gDjuiConsoleFocus && gWindowApi->has_focus()) {
         controller_mouse_enter_relative();
     } else {
         controller_mouse_leave_relative();
@@ -343,6 +347,33 @@ static void controller_sdl_read(OSContPad *pad) {
 
     update_analog_stick(&pad->stick_x, &pad->stick_y, leftx, lefty);
     update_analog_stick(&pad->ext_stick_x, &pad->ext_stick_y, rightx, righty);
+
+    bool playerListOpenNow = gDjuiPlayerList != NULL && gDjuiPlayerList->base.visible;
+    if (playerListOpenAtStart || playerListOpenNow) {
+        sPlayerListInputLock = true;
+    }
+
+    if (sPlayerListInputLock) {
+        bool hasInput = pad->button != 0 || pad->stick_x != 0 || pad->stick_y != 0 ||
+                        pad->ext_stick_x != 0 || pad->ext_stick_y != 0;
+        if (playerListOpenAtStart || playerListOpenNow) {
+            // Keep only Start so the original SM64 pause menu can still be opened.
+            pad->button &= START_BUTTON;
+            pad->stick_x = 0;
+            pad->stick_y = 0;
+            pad->ext_stick_x = 0;
+            pad->ext_stick_y = 0;
+        } else if (hasInput) {
+            // Do not leak a held button through the frame that closes the TAB.
+            pad->button = 0;
+            pad->stick_x = 0;
+            pad->stick_y = 0;
+            pad->ext_stick_x = 0;
+            pad->ext_stick_y = 0;
+        } else {
+            sPlayerListInputLock = false;
+        }
+    }
 }
 
 static void controller_sdl_rumble_play(f32 strength, f32 length) {

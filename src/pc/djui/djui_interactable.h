@@ -20,6 +20,7 @@
 #define SCANCODE_SPACE  57
 #define SCANCODE_ESCAPE 1
 #define SCANCODE_TAB    15
+#define SCANCODE_B      5
 #define SCANCODE_LSHIFT 42
 #define SCANCODE_RSHIFT 54
 
@@ -108,3 +109,4 @@ void djui_interactable_hook_enabled_change(struct DjuiBase *base,
 
 void djui_interactable_create(struct DjuiBase* base,
                               void (*update_style)(struct DjuiBase*));
+void djui_interactable_playerlist_close(void);

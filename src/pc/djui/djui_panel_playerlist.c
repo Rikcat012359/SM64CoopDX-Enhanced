@@ -17,6 +17,7 @@
 #include "pc/configfile.h"
 #include "pc/network/network.h"
 #include "pc/network/network_player.h"
+#include "pc/lua/smlua.h"
 #include "pc/utils/misc.h"
 #include "pc/djui/djui_popup.h"
 
@@ -43,7 +44,6 @@ static struct DjuiText* djuiTextPingValues[MAX_PLAYERS] = { 0 };
 static struct DjuiButton* djuiCopyButtons[MAX_PLAYERS] = { 0 };
 static struct NetworkPlayer* sPlayersForRows[MAX_PLAYERS] = { 0 };
 static struct DjuiText* djuiTextStatus = NULL;
-static Texture sRecoloredHudIcons[MAX_PLAYERS][16 * 16 * 2];
 
 u8 sPlayerListSize = 16;
 u8 sPageIndex = 0;
@@ -248,60 +248,64 @@ static void playerlist_copy_name(struct DjuiBase* caller) {
     }
 }
 
-static void playerlist_update_icon(u8 row, struct NetworkPlayer* np, u8 charIndex) {
-    struct TextureInfo* info = &gCharacters[charIndex].hudHeadTexture;
-    if (configTabIconMode == 0 || info->texture == NULL || info->format != G_IM_FMT_RGBA ||
-        info->size != G_IM_SIZ_16b || info->width != 16 || info->height != 16) {
-        djuiHeadIconImages[row]->textureInfo.texture = info->texture;
-        return;
-    }
+static struct TextureInfo sCharacterSelectIcons[MAX_PLAYERS];
+static bool sCharacterSelectIconValid[MAX_PLAYERS] = { false };
+static bool sCharacterSelectIconQueried[MAX_PLAYERS] = { false };
+static struct NetworkPlayer* sCharacterSelectIconPlayers[MAX_PLAYERS] = { NULL };
+static u8 sCharacterSelectIconModels[MAX_PLAYERS] = { 0 };
+static u8 sCharacterSelectIconOverrideModels[MAX_PLAYERS] = { 0 };
+static f32 sCharacterSelectIconRefreshAt[MAX_PLAYERS] = { 0 };
 
-    const u8* source = (const u8*)info->texture;
-    u8* output = (u8*)sRecoloredHudIcons[row];
-    for (u32 pixel = 0; pixel < 16 * 16; pixel++) {
-        u16 raw = ((u16)source[pixel * 2] << 8) | source[pixel * 2 + 1];
-        if ((raw & 1) == 0) {
-            output[pixel * 2] = source[pixel * 2];
-            output[pixel * 2 + 1] = source[pixel * 2 + 1];
-            continue;
-        }
+static bool playerlist_get_character_select_icon(u8 row, struct NetworkPlayer* np, struct TextureInfo* output) {
+    f32 now = clock_elapsed();
+    bool shouldRefresh = !sCharacterSelectIconQueried[row] ||
+                         sCharacterSelectIconPlayers[row] != np ||
+                         sCharacterSelectIconModels[row] != np->modelIndex ||
+                         sCharacterSelectIconOverrideModels[row] != np->overrideModelIndex ||
+                         now >= sCharacterSelectIconRefreshAt[row];
 
-        u8 r = (u8)(((raw >> 11) & 0x1F) * 255 / 31);
-        u8 g = (u8)(((raw >> 6) & 0x1F) * 255 / 31);
-        u8 b = (u8)(((raw >> 1) & 0x1F) * 255 / 31);
-        int bestPart = -1;
-        u32 bestDistance = UINT_MAX;
-        for (int part = 0; part < PLAYER_PART_MAX; part++) {
-            const u8* base = np->palette.parts[part];
-            s32 dr = (s32)r - base[0];
-            s32 dg = (s32)g - base[1];
-            s32 db = (s32)b - base[2];
-            u32 distance = (u32)(dr * dr + dg * dg + db * db);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                bestPart = part;
+    if (shouldRefresh) {
+        sCharacterSelectIconQueried[row] = true;
+        sCharacterSelectIconPlayers[row] = np;
+        sCharacterSelectIconModels[row] = np->modelIndex;
+        sCharacterSelectIconOverrideModels[row] = np->overrideModelIndex;
+        sCharacterSelectIconRefreshAt[row] = now + 1.0f;
+        sCharacterSelectIconValid[row] = false;
+
+        lua_State* L = gLuaState;
+        if (L != NULL) {
+            int stackTop = lua_gettop(L);
+            lua_getglobal(L, "charSelect");
+            if (lua_istable(L, -1)) {
+                lua_getfield(L, -1, "character_get_life_icon");
+                if (lua_isfunction(L, -1)) {
+                    lua_pushinteger(L, np->localIndex);
+                    if (lua_pcall(L, 1, 1, 0) == LUA_OK && lua_isuserdata(L, -1)) {
+                        struct TextureInfo* icon = smlua_to_texture_info(L, -1);
+                        if (icon != NULL && icon->texture != NULL &&
+                            icon->width > 0 && icon->height > 0) {
+                            sCharacterSelectIcons[row] = *icon;
+                            sCharacterSelectIconValid[row] = true;
+                        }
+                    }
+                }
             }
+            lua_settop(L, stackTop);
         }
-
-        if (bestPart >= 0 && bestDistance < 2500) {
-            const u8* base = np->palette.parts[bestPart];
-            const u8* target = np->overridePalette.parts[bestPart];
-            u32 baseLuma = (u32)base[0] + base[1] + base[2];
-            u32 pixelLuma = (u32)r + g + b;
-            if (baseLuma == 0) { baseLuma = 1; }
-            u32 nr = MIN(255, ((u32)target[0] * pixelLuma) / baseLuma);
-            u32 ng = MIN(255, ((u32)target[1] * pixelLuma) / baseLuma);
-            u32 nb = MIN(255, ((u32)target[2] * pixelLuma) / baseLuma);
-            r = (u8)nr; g = (u8)ng; b = (u8)nb;
-        }
-
-        u16 recolored = (u16)(((r * 31 / 255) << 11) |
-                              ((g * 31 / 255) << 6) |
-                              ((b * 31 / 255) << 1) | 1);
-        output[pixel * 2] = (u8)(recolored >> 8);
-        output[pixel * 2 + 1] = (u8)(recolored & 0xFF);
     }
-    djuiHeadIconImages[row]->textureInfo.texture = (const Texture*)sRecoloredHudIcons[row];
+
+    if (!sCharacterSelectIconValid[row]) { return false; }
+    *output = sCharacterSelectIcons[row];
+    return true;
+}
+
+static void playerlist_update_icon(u8 row, struct NetworkPlayer* np, u8 charIndex) {
+    struct TextureInfo iconInfo = gCharacters[charIndex].hudHeadTexture;
+    struct TextureInfo customIcon;
+    if (playerlist_get_character_select_icon(row, np, &customIcon)) {
+        iconInfo = customIcon;
+    }
+    djuiHeadIconImages[row]->textureInfo = iconInfo;
 }
 
 static void playerlist_update_row(u8 i, struct NetworkPlayer* np) {
