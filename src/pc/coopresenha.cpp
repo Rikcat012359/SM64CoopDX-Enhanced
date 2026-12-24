@@ -11,3 +11,5 @@ extern "C" void coopresenha_disconnect(void) { std::lock_guard<std::mutex> lock(
 extern "C" bool coopresenha_is_connected(void) { std::lock_guard<std::mutex> lock(sMutex); return sConnected; }
 extern "C" const char* coopresenha_get_status(void) { static thread_local std::string copy; std::lock_guard<std::mutex> lock(sMutex); copy=sStatus; return copy.c_str(); }
 extern "C" void coopresenha_update(void) {}
+
+// CoopResenha client implementation follows.
