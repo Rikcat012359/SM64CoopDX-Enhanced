@@ -13,6 +13,7 @@
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #endif
 
 using nlohmann::json;
@@ -25,11 +26,6 @@ std::deque<std::array<std::string,4>> sQueue;
 #if defined(_WIN32)
 constexpr unsigned short kPort=47654;
 SOCKET sListenSocket=INVALID_SOCKET;
-
-void setStatus(const std::string& value,bool connected) {
-    std::lock_guard<std::mutex> lock(sMutex);
-    sStatus=value; sConnected=connected;
-}
 
 std::string lower(std::string value) {
     std::transform(value.begin(),value.end(),value.begin(),[](unsigned char c){return (char)std::tolower(c);});
@@ -191,11 +187,6 @@ extern "C" void coopresenha_shutdown(void) {
 
 extern "C" void coopresenha_disconnect(void) {
     coopresenha_shutdown();
-}
-
-extern "C" void coopresenha_begin_login(const char* username,const char* password) {
-    (void)username; (void)password;
-    coopresenha_init();
 }
 
 extern "C" bool coopresenha_is_connected(void) {
