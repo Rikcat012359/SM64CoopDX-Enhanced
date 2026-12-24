@@ -18,7 +18,7 @@ WNDPROC sPreviousWndProc = nullptr;
 bool sHotkeyRegistered = false;
 bool sVisible = false;
 std::string sStatus = "Cliente CoopResenha integrado pronto.";
-RECT sLastClientRect = { 0, 0, 0, 0 };
+RECT sLastBounds = { 0, 0, 0, 0 };
 
 std::wstring getGameDirectory() {
     std::vector<wchar_t> path(32768, L'\0');
@@ -77,6 +77,8 @@ HWND findCompanionWindow() {
     return search.window;
 }
 
+void updateCompanionBounds();
+
 void setCompanionVisible(bool visible) {
     sVisible = visible;
     if (!sAppWindow || !IsWindow(sAppWindow)) {
@@ -93,17 +95,8 @@ void setCompanionVisible(bool visible) {
         return;
     }
 
-    if (sParentWindow && IsWindow(sParentWindow) && !IsIconic(sParentWindow)) {
-        RECT client = {};
-        GetClientRect(sParentWindow, &client);
-        SetWindowPos(sAppWindow, HWND_TOP, 0, 0,
-                     client.right - client.left, client.bottom - client.top,
-                     SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-    }
+    updateCompanionBounds();
     ShowWindow(sAppWindow, SW_SHOW);
-    if (sParentWindow && IsWindow(sParentWindow)) {
-        SetForegroundWindow(sParentWindow);
-    }
     SetForegroundWindow(sAppWindow);
     SetFocus(sAppWindow);
     sStatus = "CoopResenha aberto no jogo. Ctrl+Shift+F10 para ocultar.";
@@ -156,29 +149,25 @@ bool installParentHook(HWND parent) {
     return true;
 }
 
-bool embedCompanionWindow(HWND window) {
+bool attachCompanionWindow(HWND window) {
     if (!window || !sParentWindow || !IsWindow(window) || !IsWindow(sParentWindow)) {
         return false;
     }
 
     LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
-    style &= ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX |
+    style &= ~(WS_CHILD | WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX |
                WS_MAXIMIZEBOX | WS_SYSMENU);
-    style |= WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
+    style |= WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
     SetWindowLongPtrW(window, GWL_STYLE, style);
 
     LONG_PTR extendedStyle = GetWindowLongPtrW(window, GWL_EXSTYLE);
     extendedStyle &= ~WS_EX_APPWINDOW;
+    extendedStyle |= WS_EX_TOOLWINDOW;
     SetWindowLongPtrW(window, GWL_EXSTYLE, extendedStyle);
 
-    SetLastError(0);
-    SetParent(window, sParentWindow);
-    if (GetLastError() != 0) {
-        return false;
-    }
-
+    SetWindowLongPtrW(window, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(sParentWindow));
     sAppWindow = window;
-    sLastClientRect = { 0, 0, 0, 0 };
+    sLastBounds = { 0, 0, 0, 0 };
     setCompanionVisible(true);
     return true;
 }
@@ -208,17 +197,21 @@ void updateCompanionBounds() {
 
     RECT client = {};
     GetClientRect(sParentWindow, &client);
+    POINT origin = { client.left, client.top };
+    ClientToScreen(sParentWindow, &origin);
+
     const int width = client.right - client.left;
     const int height = client.bottom - client.top;
     if (width <= 0 || height <= 0) {
         return;
     }
 
-    if (client.left != sLastClientRect.left || client.top != sLastClientRect.top ||
-        client.right != sLastClientRect.right || client.bottom != sLastClientRect.bottom) {
-        SetWindowPos(sAppWindow, HWND_TOP, 0, 0, width, height,
+    RECT bounds = { origin.x, origin.y, origin.x + width, origin.y + height };
+    if (bounds.left != sLastBounds.left || bounds.top != sLastBounds.top ||
+        bounds.right != sLastBounds.right || bounds.bottom != sLastBounds.bottom) {
+        SetWindowPos(sAppWindow, HWND_TOP, bounds.left, bounds.top, width, height,
                      SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
-        sLastClientRect = client;
+        sLastBounds = bounds;
     }
 
     if (sVisible && !IsWindowVisible(sAppWindow)) {
@@ -343,8 +336,8 @@ extern "C" void coopresenha_update(void) {
     if (!sAppWindow || !IsWindow(sAppWindow)) {
         HWND companion = findCompanionWindow();
         if (companion) {
-            if (!embedCompanionWindow(companion)) {
-                sStatus = "Não foi possível incorporar a janela do CoopResenha ao jogo.";
+            if (!attachCompanionWindow(companion)) {
+                sStatus = "Não foi possível posicionar a janela do CoopResenha no jogo.";
                 PostMessageW(companion, WM_CLOSE, 0, 0);
                 return;
             }
