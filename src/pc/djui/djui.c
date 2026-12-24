@@ -41,6 +41,7 @@ bool sDjuiRendered60fps = false;
 
 void djui_shutdown(void) {
     coopresenha_shutdown();
+    djui_notification_shutdown();
     gDjuiShuttingDown = true;
     djui_panel_shutdown();
 
