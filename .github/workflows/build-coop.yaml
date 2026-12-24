@@ -48,6 +48,7 @@ jobs:
           path: CoopResenha-source
 
       - name: Build portable CoopResenha client
+        shell: pwsh
         working-directory: CoopResenha-source/files
         run: |
           npm install --no-audit --no-fund
