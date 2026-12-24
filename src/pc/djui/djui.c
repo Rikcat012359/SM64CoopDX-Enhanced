@@ -14,6 +14,8 @@
 #include "game/level_update.h"
 #include "pc/lua/smlua_hooks.h"
 #include "djui_panel_playerlist.h"
+#include "djui_panel_coopresenha.h"
+#include "pc/coopresenha.h"
 #include "djui_hud_utils.h"
 #include "engine/math_util.h"
 #include "pc/utils/misc.h"
@@ -38,6 +40,8 @@ static struct DjuiRoot* sDjuiRootBehind = NULL;
 bool sDjuiRendered60fps = false;
 
 void djui_shutdown(void) {
+    coopresenha_shutdown();
+    djui_notification_shutdown();
     gDjuiShuttingDown = true;
     djui_panel_shutdown();
 
@@ -143,6 +147,7 @@ void djui_init_late(void) {
 
     // djui_panel_debug_create();
     djui_cursor_create();
+    coopresenha_init();
 }
 
 void djui_connect_menu_open(void) {
@@ -223,6 +228,9 @@ void djui_render(void) {
 
     djui_panel_update();
     djui_popup_update();
+    coopresenha_update();
+    djui_notification_update();
+    djui_panel_coopresenha_update();
 
     djui_lua_profiler_render();
 

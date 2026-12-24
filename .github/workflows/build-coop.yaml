@@ -3,9 +3,9 @@ name: Build SM64CoopDX Enhanced (Windows 1.5.1)
 on:
   workflow_dispatch:
   push:
-    branches: [main, windows-1.5.1]
+    branches: [main, windows-1.5.1, coopresenha-game-integration]
   pull_request:
-    branches: [main, windows-1.5.1]
+    branches: [main, windows-1.5.1, anim-menu-1.5.1]
 
 jobs:
   build-windows:
@@ -17,7 +17,7 @@ jobs:
         shell: msys2 {0}
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Enhanced
         uses: actions/checkout@v4
 
       - name: Install MSYS2
@@ -35,12 +35,41 @@ jobs:
             python3
             zip
 
+      - name: Setup Node.js for the embedded CoopResenha client
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Checkout CoopResenha desktop client (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: Rikcat012359/CoopResenha
+          ref: exe
+          path: CoopResenha-source
+
+      - name: Build portable CoopResenha client
+        shell: pwsh
+        working-directory: CoopResenha-source/files
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win dir --x64
+
+      - name: Verify embedded CoopResenha package
+        run: |
+          test -f CoopResenha-source/exe/win-unpacked/CoopResenha.exe
+
       - name: Verify network version
         run: |
           grep -q '#define SM64COOPDX_VERSION "v1.5.1"' src/pc/network/version.h
 
       - name: Build the game
         run: make -j$(nproc)
+
+      - name: Copy CoopResenha into the game package
+        run: |
+          mkdir -p build/us_pc/CoopResenha
+          cp -a CoopResenha-source/exe/win-unpacked/. build/us_pc/CoopResenha/
+          test -f build/us_pc/CoopResenha/CoopResenha.exe
 
       - name: Generate hash
         run: |
@@ -51,11 +80,11 @@ jobs:
       - name: Package Windows build
         run: |
           cd ./build/us_pc
-          zip -r sm64coopdx_Windows_1.5.1.zip dynos lang mods fmods palettes coop.map discord_game_sdk.dll sm64coopdx.exe
+          zip -r sm64coopdx_Windows_1.5.1.zip dynos lang mods fmods palettes coop.map discord_game_sdk.dll sm64coopdx.exe CoopResenha
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sm64coopdx-Windows-1.5.1
+          name: sm64coopdx-Enhanced-Windows-1.5.1
           path: ./build/us_pc/sm64coopdx_Windows_1.5.1.zip
           if-no-files-found: error

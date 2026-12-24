@@ -368,7 +368,7 @@ void gfx_sdl_show_notification(const char* title, const char* message) {
     if (!sNotificationIconAdded) {
         notification.uFlags = NIF_ICON | NIF_TIP;
         notification.hIcon = LoadIcon(NULL, IDI_APPLICATION);
-        snprintf(notification.szTip, sizeof(notification.szTip), "%s", "SM64CoopDX Enhanced");
+        snprintf(notification.szTip, sizeof(notification.szTip), "%s", "Super Mario 64 Coop Enhanced");
         if (!Shell_NotifyIconA(NIM_ADD, &notification)) { return; }
         sNotificationIconAdded = true;
     }
@@ -377,7 +377,7 @@ void gfx_sdl_show_notification(const char* title, const char* message) {
     notification.dwInfoFlags = NIIF_INFO;
     notification.uTimeout = 5000;
     snprintf(notification.szInfoTitle, sizeof(notification.szInfoTitle), "%s",
-        title ? title : "SM64CoopDX Enhanced");
+        title ? title : "Super Mario 64 Coop Enhanced");
     snprintf(notification.szInfo, sizeof(notification.szInfo), "%s",
         message ? message : "Uma sala foi criada.");
     Shell_NotifyIconA(NIM_MODIFY, &notification);

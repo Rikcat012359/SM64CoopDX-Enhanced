@@ -12,9 +12,9 @@ FILETYPE VFT_APP
     {
         BLOCK "040904B0"
         {
-            VALUE "FileDescription", "Super Mario 64 Coop Deluxe"
+            VALUE "FileDescription", "Super Mario 64 Coop Enhanced"
             VALUE "FileVersion", SM64COOPDX_VERSION
-            VALUE "ProductName", "Super Mario 64 Coop Deluxe"
+            VALUE "ProductName", "Super Mario 64 Coop Enhanced"
             VALUE "ProductVersion", SM64COOPDX_VERSION
             VALUE "InternalName", "sm64coopdx.exe"
             VALUE "OriginalFilename", "sm64coopdx.exe"
