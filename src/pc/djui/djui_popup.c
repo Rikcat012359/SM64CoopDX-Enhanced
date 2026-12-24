@@ -216,7 +216,7 @@ void djui_notification_update(void) {
         f32 slideProgress = fminf(elapsed / 0.34f, 1.0f);
         f32 slideOffset = DJUI_GAME_NOTIFICATION_SLIDE * (1.0f - slideProgress);
         f32 yOffset = 8.0f + (f32)visibleIndex * (DJUI_GAME_NOTIFICATION_HEIGHT + DJUI_GAME_NOTIFICATION_GAP);
-        djui_base_set_location(&item->rect->base, 8.0f + slideOffset, yOffset);
+        djui_base_set_location(&item->rect->base, 8.0f - slideOffset, yOffset);
 
         f32 alpha = elapsed > (DJUI_GAME_NOTIFICATION_LIFETIME - 1.0f)
             ? DJUI_GAME_NOTIFICATION_LIFETIME - elapsed : 1.0f;
