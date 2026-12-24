@@ -1,9 +1,9 @@
 #include "coopresenha.h"
 
 #include <windows.h>
+#include <cwchar>
 #include <string>
 #include <vector>
-#include "pc/gfx/gfx_sdl.h"
 
 namespace {
 constexpr int kToggleHotkeyId = 0x4352;
@@ -17,12 +17,11 @@ HWND sAppWindow = nullptr;
 WNDPROC sPreviousWndProc = nullptr;
 bool sHotkeyRegistered = false;
 bool sVisible = false;
-bool sEmbedded = false;
 std::string sStatus = "Cliente CoopResenha integrado pronto.";
 RECT sLastClientRect = { 0, 0, 0, 0 };
 
 std::wstring getGameDirectory() {
-    std::vector<wchar_t> path(32768, L'\0');
+    std::vector<wchar_t> path(32768, L'\\0');
     DWORD length = GetModuleFileNameW(nullptr, path.data(), (DWORD)path.size());
     if (length == 0 || length >= path.size()) {
         return L"";
@@ -102,7 +101,10 @@ void setCompanionVisible(bool visible) {
                      SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
     ShowWindow(sAppWindow, SW_SHOW);
-    SetForegroundWindow(sParentWindow);
+    if (sParentWindow && IsWindow(sParentWindow)) {
+        SetForegroundWindow(sParentWindow);
+    }
+    SetForegroundWindow(sAppWindow);
     SetFocus(sAppWindow);
     sStatus = "CoopResenha aberto no jogo. Ctrl+Shift+F10 para ocultar.";
 }
@@ -176,7 +178,6 @@ bool embedCompanionWindow(HWND window) {
     }
 
     sAppWindow = window;
-    sEmbedded = true;
     sLastClientRect = { 0, 0, 0, 0 };
     setCompanionVisible(true);
     return true;
@@ -184,7 +185,6 @@ bool embedCompanionWindow(HWND window) {
 
 void releaseProcessHandles() {
     sAppWindow = nullptr;
-    sEmbedded = false;
     if (sProcessHandle) {
         CloseHandle(sProcessHandle);
         sProcessHandle = nullptr;
@@ -270,9 +270,8 @@ extern "C" void coopresenha_open(void) {
         return;
     }
 
-    const size_t quoteLength = executable.size() + 3;
-    std::vector<wchar_t> command(quoteLength, L'\0');
-    swprintf(command.data(), command.size(), L"\"%ls\"", executable.c_str());
+    std::vector<wchar_t> command(executable.size() + 3, L'\\0');
+    swprintf(command.data(), command.size(), L"\\\"%ls\\\"", executable.c_str());
 
     STARTUPINFOW startup = {};
     startup.cb = sizeof(startup);
