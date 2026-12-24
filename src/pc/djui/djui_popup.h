@@ -13,3 +13,4 @@ void djui_popup_update(void);
 /* Independent bottom notification cards used by the CoopResenha integration. */
 void djui_notification_create(const char* title, const char* sender, const char* preview, const char* context);
 void djui_notification_update(void);
+void djui_notification_shutdown(void);
