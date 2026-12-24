@@ -1,255 +1,379 @@
 #include "coopresenha.h"
-#include <algorithm>
-#include <array>
-#include <cctype>
-#include <cstdio>
-#include <cstdlib>
-#include <deque>
-#include <mutex>
-#include <string>
-#include <thread>
-extern "C" void djui_notification_create(const char* title, const char* sender,
-                                      const char* preview, const char* context);
-#include "pc/utils/json.hpp"
-#if defined(_WIN32)
-#include <winsock2.h>
-#include <ws2tcpip.h>
+
 #include <windows.h>
-#endif
+#include <string>
+#include <vector>
+#include "pc/gfx/gfx_sdl.h"
 
-using nlohmann::json;
 namespace {
-std::mutex sMutex;
-std::thread sWorker;
-bool sRunning=false, sConnected=false;
-std::string sStatus="Ponte CoopResenha desligada.";
-std::deque<std::array<std::string,4>> sQueue;
-#if defined(_WIN32)
-constexpr unsigned short kPort=47654;
-SOCKET sListenSocket=INVALID_SOCKET;
+constexpr int kToggleHotkeyId = 0x4352;
+constexpr UINT kToggleModifiers = MOD_CONTROL | MOD_SHIFT;
+constexpr UINT kToggleKey = VK_F10;
 
-std::string lower(std::string value) {
-    std::transform(value.begin(),value.end(),value.begin(),[](unsigned char c){return (char)std::tolower(c);});
-    return value;
+HANDLE sProcessHandle = nullptr;
+DWORD sProcessId = 0;
+HWND sParentWindow = nullptr;
+HWND sAppWindow = nullptr;
+WNDPROC sPreviousWndProc = nullptr;
+bool sHotkeyRegistered = false;
+bool sVisible = false;
+bool sEmbedded = false;
+std::string sStatus = "Cliente CoopResenha integrado pronto.";
+RECT sLastClientRect = { 0, 0, 0, 0 };
+
+std::wstring getGameDirectory() {
+    std::vector<wchar_t> path(32768, L'\0');
+    DWORD length = GetModuleFileNameW(nullptr, path.data(), (DWORD)path.size());
+    if (length == 0 || length >= path.size()) {
+        return L"";
+    }
+
+    std::wstring result(path.data(), length);
+    const size_t separator = result.find_last_of(L"\\/");
+    if (separator == std::wstring::npos) {
+        return L"";
+    }
+    result.resize(separator);
+    return result;
 }
 
-void sendReply(SOCKET client,int status,const char* reason,const std::string& body,
-               const std::string& allowedOrigin) {
-    std::string header="HTTP/1.1 "+std::to_string(status)+" "+reason+"\r\n";
-    if (!allowedOrigin.empty()) {
-        header+="Access-Control-Allow-Origin: "+allowedOrigin+"\r\n";
-        header+="Vary: Origin\r\n";
-        header+="Access-Control-Allow-Methods: POST, OPTIONS\r\n";
-        header+="Access-Control-Allow-Headers: Content-Type\r\n";
-        header+="Access-Control-Allow-Private-Network: true\r\n";
-        header+="Access-Control-Max-Age: 600\r\n";
+std::wstring getCompanionExecutable() {
+    const std::wstring directory = getGameDirectory();
+    if (directory.empty()) {
+        return L"";
     }
-    header+="Content-Type: application/json\r\n";
-    header+="Cache-Control: no-store\r\n";
-    header+="Connection: close\r\n";
-    header+="Content-Length: "+std::to_string(body.size())+"\r\n\r\n";
-    header+=body;
-    size_t sent=0;
-    while (sent<header.size()) {
-        int count=send(client,header.data()+sent,(int)(header.size()-sent),0);
-        if (count<=0) { break; }
-        sent+=(size_t)count;
-    }
+    return directory + L"\\CoopResenha\\CoopResenha.exe";
 }
 
-void acceptNotification(const std::string& body) {
-    json data=json::parse(body,nullptr,false);
-    if(data.is_discarded()||!data.is_object()) return;
-    auto get=[&](const char* key)->std::string {
-        if(!data.contains(key)||!data[key].is_string()) return "";
-        std::string value=data[key].get<std::string>();
-        if(value.size()>240) value.resize(240);
-        return value;
-    };
-    std::string sender=get("sender"), preview=get("preview"), room=get("room");
-    if(sender.empty()||preview.empty()) return;
-    if(room.empty()) room="Conversa";
-    std::array<std::string,4> item={
-        "CoopResenha · "+room,
-        sender,
-        preview,
-        "Nova mensagem · "+room
-    };
-    std::lock_guard<std::mutex> lock(sMutex);
-    // Never replace an already queued notification.
-    if(sQueue.size()<128) sQueue.push_back(std::move(item));
+struct WindowSearch {
+    DWORD processId;
+    HWND window;
+};
+
+BOOL CALLBACK findCompanionWindow(HWND window, LPARAM parameter) {
+    auto* search = reinterpret_cast<WindowSearch*>(parameter);
+    DWORD processId = 0;
+    GetWindowThreadProcessId(window, &processId);
+    if (processId != search->processId || !IsWindowVisible(window)) {
+        return TRUE;
+    }
+
+    wchar_t title[256] = {};
+    GetWindowTextW(window, title, (int)(sizeof(title) / sizeof(title[0])));
+    if (wcsstr(title, L"CoopResenha") == nullptr) {
+        return TRUE;
+    }
+
+    search->window = window;
+    return FALSE;
 }
 
-void handleClient(SOCKET client) {
-    std::string request;
-    char buffer[4096];
-    size_t headerEnd=std::string::npos;
-    size_t contentLength=0;
-    while(request.size()<16384) {
-        int count=recv(client,buffer,sizeof(buffer),0);
-        if(count<=0) break;
-        request.append(buffer,(size_t)count);
-        if(headerEnd==std::string::npos) {
-            headerEnd=request.find("\r\n\r\n");
-            if(headerEnd!=std::string::npos) {
-                std::string rawHeaders=request.substr(0,headerEnd);
-                std::string headers=lower(rawHeaders);
-                size_t at=headers.find("\r\ncontent-length:");
-                if(at!=std::string::npos) {
-                    at+=17;
-                    while(at<headers.size()&&(headers[at]==' '||headers[at]=='\t')) ++at;
-                    contentLength=(size_t)std::strtoul(headers.c_str()+at,nullptr,10);
-                }
-            }
-        }
-        if(headerEnd!=std::string::npos&&request.size()>=headerEnd+4+contentLength) break;
+HWND findCompanionWindow() {
+    if (sProcessId == 0) {
+        return nullptr;
     }
 
-    const size_t lineEnd=request.find("\r\n");
-    const std::string firstLine=lineEnd==std::string::npos?request:request.substr(0,lineEnd);
-    std::string origin;
-    if(headerEnd!=std::string::npos) {
-        const std::string rawHeaders=request.substr(0,headerEnd);
-        const std::string headers=lower(rawHeaders);
-        size_t originAt=headers.find("\r\norigin:");
-        if(originAt!=std::string::npos) {
-            size_t valueAt=originAt+9;
-            while(valueAt<rawHeaders.size()&&(rawHeaders[valueAt]==' '||rawHeaders[valueAt]=='\t')) ++valueAt;
-            size_t valueEnd=rawHeaders.find("\r\n",valueAt);
-            origin=rawHeaders.substr(valueAt,valueEnd==std::string::npos?std::string::npos:valueEnd-valueAt);
-        }
-    }
-    const bool allowedOrigin=lower(origin)=="https://rikcat012359.github.io";
-
-    if(firstLine.rfind("OPTIONS ",0)==0) {
-        if(allowedOrigin) sendReply(client,204,"No Content","",origin);
-        else sendReply(client,403,"Forbidden","{\"received\":false}","");
-    } else if(firstLine.rfind("POST /coopresenha/notification ",0)==0&&headerEnd!=std::string::npos) {
-        if(!allowedOrigin) {
-            sendReply(client,403,"Forbidden","{\"received\":false}","");
-        } else if(contentLength>4096 || request.size()<headerEnd+4+contentLength) {
-            sendReply(client,413,"Payload Too Large","{\"received\":false}",origin);
-        } else {
-            std::string body=request.substr(headerEnd+4,contentLength);
-            acceptNotification(body);
-            sendReply(client,200,"OK","{\"received\":true}",origin);
-        }
-    } else {
-        sendReply(client,404,"Not Found","{\"received\":false}","");
-    }
+    WindowSearch search = { sProcessId, nullptr };
+    EnumWindows(findCompanionWindow, reinterpret_cast<LPARAM>(&search));
+    return search.window;
 }
 
-void serverLoop() {
-    for(;;) {
-        SOCKET server;
-        {
-            std::lock_guard<std::mutex> lock(sMutex);
-            if(!sRunning) break;
-            server=sListenSocket;
+void setCompanionVisible(bool visible) {
+    sVisible = visible;
+    if (!sAppWindow || !IsWindow(sAppWindow)) {
+        return;
+    }
+
+    if (!visible) {
+        ShowWindow(sAppWindow, SW_HIDE);
+        if (sParentWindow && IsWindow(sParentWindow)) {
+            SetForegroundWindow(sParentWindow);
+            SetFocus(sParentWindow);
         }
-        SOCKET client=accept(server,nullptr,nullptr);
-        if(client==INVALID_SOCKET) {
-            std::lock_guard<std::mutex> lock(sMutex);
-            if(!sRunning) break;
-            continue;
+        sStatus = "CoopResenha oculto. Ctrl+Shift+F10 para reabrir.";
+        return;
+    }
+
+    if (sParentWindow && IsWindow(sParentWindow) && !IsIconic(sParentWindow)) {
+        RECT client = {};
+        GetClientRect(sParentWindow, &client);
+        SetWindowPos(sAppWindow, HWND_TOP, 0, 0,
+                     client.right - client.left, client.bottom - client.top,
+                     SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    }
+    ShowWindow(sAppWindow, SW_SHOW);
+    SetForegroundWindow(sParentWindow);
+    SetFocus(sAppWindow);
+    sStatus = "CoopResenha aberto no jogo. Ctrl+Shift+F10 para ocultar.";
+}
+
+LRESULT CALLBACK coopresenhaParentWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (message == WM_HOTKEY && wParam == kToggleHotkeyId) {
+        if (sAppWindow && IsWindow(sAppWindow)) {
+            setCompanionVisible(!sVisible);
         }
-        DWORD timeout=2500;
-        setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,(const char*)&timeout,sizeof(timeout));
-        handleClient(client);
-        closesocket(client);
+        return 0;
+    }
+    return sPreviousWndProc
+        ? CallWindowProcW(sPreviousWndProc, window, message, wParam, lParam)
+        : DefWindowProcW(window, message, wParam, lParam);
+}
+
+void removeParentHook() {
+    if (sParentWindow && IsWindow(sParentWindow)) {
+        if (sHotkeyRegistered) {
+            UnregisterHotKey(sParentWindow, kToggleHotkeyId);
+        }
+        if (sPreviousWndProc) {
+            SetWindowLongPtrW(sParentWindow, GWLP_WNDPROC,
+                              reinterpret_cast<LONG_PTR>(sPreviousWndProc));
+        }
+    }
+    sHotkeyRegistered = false;
+    sPreviousWndProc = nullptr;
+    sParentWindow = nullptr;
+}
+
+bool installParentHook(HWND parent) {
+    if (!parent || !IsWindow(parent)) {
+        return false;
+    }
+
+    sParentWindow = parent;
+    SetLastError(0);
+    sPreviousWndProc = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(parent, GWLP_WNDPROC,
+                          reinterpret_cast<LONG_PTR>(coopresenhaParentWindowProc)));
+    if (!sPreviousWndProc && GetLastError() != 0) {
+        sParentWindow = nullptr;
+        return false;
+    }
+
+    sHotkeyRegistered = RegisterHotKey(parent, kToggleHotkeyId,
+                                        kToggleModifiers, kToggleKey) != 0;
+    return true;
+}
+
+bool embedCompanionWindow(HWND window) {
+    if (!window || !sParentWindow || !IsWindow(window) || !IsWindow(sParentWindow)) {
+        return false;
+    }
+
+    LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
+    style &= ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX |
+               WS_MAXIMIZEBOX | WS_SYSMENU);
+    style |= WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
+    SetWindowLongPtrW(window, GWL_STYLE, style);
+
+    LONG_PTR extendedStyle = GetWindowLongPtrW(window, GWL_EXSTYLE);
+    extendedStyle &= ~WS_EX_APPWINDOW;
+    SetWindowLongPtrW(window, GWL_EXSTYLE, extendedStyle);
+
+    SetLastError(0);
+    SetParent(window, sParentWindow);
+    if (GetLastError() != 0) {
+        return false;
+    }
+
+    sAppWindow = window;
+    sEmbedded = true;
+    sLastClientRect = { 0, 0, 0, 0 };
+    setCompanionVisible(true);
+    return true;
+}
+
+void releaseProcessHandles() {
+    sAppWindow = nullptr;
+    sEmbedded = false;
+    if (sProcessHandle) {
+        CloseHandle(sProcessHandle);
+        sProcessHandle = nullptr;
+    }
+    sProcessId = 0;
+    removeParentHook();
+}
+
+void updateCompanionBounds() {
+    if (!sAppWindow || !IsWindow(sAppWindow) ||
+        !sParentWindow || !IsWindow(sParentWindow)) {
+        return;
+    }
+
+    if (IsIconic(sParentWindow)) {
+        if (IsWindowVisible(sAppWindow)) {
+            ShowWindow(sAppWindow, SW_HIDE);
+        }
+        return;
+    }
+
+    RECT client = {};
+    GetClientRect(sParentWindow, &client);
+    const int width = client.right - client.left;
+    const int height = client.bottom - client.top;
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+
+    if (client.left != sLastClientRect.left || client.top != sLastClientRect.top ||
+        client.right != sLastClientRect.right || client.bottom != sLastClientRect.bottom) {
+        SetWindowPos(sAppWindow, HWND_TOP, 0, 0, width, height,
+                     SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        sLastClientRect = client;
+    }
+
+    if (sVisible && !IsWindowVisible(sAppWindow)) {
+        ShowWindow(sAppWindow, SW_SHOW);
+    } else if (!sVisible && IsWindowVisible(sAppWindow)) {
+        ShowWindow(sAppWindow, SW_HIDE);
     }
 }
-#endif
 } // namespace
 
 extern "C" void coopresenha_init(void) {
-#if defined(_WIN32)
-    std::lock_guard<std::mutex> lock(sMutex);
-    if(sRunning) return;
-    WSADATA data;
-    if(WSAStartup(MAKEWORD(2,2),&data)!=0) {
-        sStatus="Não foi possível iniciar a ponte local do CoopResenha.";
-        sConnected=false;
+    const std::wstring executable = getCompanionExecutable();
+    if (executable.empty() || GetFileAttributesW(executable.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        sStatus = "Cliente não encontrado. Extraia a pasta CoopResenha ao lado do sm64coopdx.exe.";
         return;
     }
-    SOCKET server=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
-    if(server==INVALID_SOCKET) {
-        WSACleanup(); sStatus="Não foi possível criar a ponte local."; sConnected=false; return;
-    }
-    sockaddr_in address{};
-    address.sin_family=AF_INET;
-    address.sin_port=htons(kPort);
-    address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
-    BOOL reuse=TRUE;
-    setsockopt(server,SOL_SOCKET,SO_REUSEADDR,(const char*)&reuse,sizeof(reuse));
-    if(bind(server,(sockaddr*)&address,sizeof(address))==SOCKET_ERROR||listen(server,8)==SOCKET_ERROR) {
-        closesocket(server); WSACleanup();
-        sStatus="A porta local 47654 já está em uso.";
-        sConnected=false;
-        return;
-    }
-    sListenSocket=server; sRunning=true; sConnected=true;
-    sStatus="Ponte local ativa · 127.0.0.1:47654";
-    sWorker=std::thread(serverLoop);
-#else
-    std::lock_guard<std::mutex> lock(sMutex);
-    sStatus="A ponte CoopResenha está disponível no build Windows.";
-    sConnected=false;
-#endif
+    sStatus = "Cliente CoopResenha integrado pronto para abrir.";
 }
 
-extern "C" void coopresenha_shutdown(void) {
-#if defined(_WIN32)
-    SOCKET server=INVALID_SOCKET;
-    {
-        std::lock_guard<std::mutex> lock(sMutex);
-        if(!sRunning) return;
-        sRunning=false; sConnected=false;
-        server=sListenSocket; sListenSocket=INVALID_SOCKET;
-        sStatus="Ponte CoopResenha desligada.";
+extern "C" void coopresenha_open(void) {
+    if (sProcessHandle && WaitForSingleObject(sProcessHandle, 0) == WAIT_TIMEOUT) {
+        if (sAppWindow && IsWindow(sAppWindow)) {
+            setCompanionVisible(true);
+        } else {
+            sVisible = true;
+            sStatus = "Abrindo CoopResenha...";
+        }
+        return;
     }
-    if(server!=INVALID_SOCKET) {
-        shutdown(server,SD_BOTH);
-        closesocket(server);
+
+    if (sProcessHandle) {
+        releaseProcessHandles();
     }
-    if(sWorker.joinable()) sWorker.join();
-    {
-        std::lock_guard<std::mutex> lock(sMutex);
-        sQueue.clear();
+
+    HWND parent = GetForegroundWindow();
+    if (!parent || !IsWindow(parent)) {
+        sStatus = "Não foi possível localizar a janela do jogo.";
+        return;
     }
-    WSACleanup();
-#else
-    std::lock_guard<std::mutex> lock(sMutex);
-    sQueue.clear();
-    sConnected=false;
-#endif
+    if (!installParentHook(parent)) {
+        sStatus = "Não foi possível preparar a integração com a janela do jogo.";
+        return;
+    }
+
+    const std::wstring executable = getCompanionExecutable();
+    if (executable.empty() || GetFileAttributesW(executable.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        removeParentHook();
+        sStatus = "Cliente não encontrado. Reextraia o pacote completo do Enhanced.";
+        return;
+    }
+
+    const size_t quoteLength = executable.size() + 3;
+    std::vector<wchar_t> command(quoteLength, L'\0');
+    swprintf(command.data(), command.size(), L"\"%ls\"", executable.c_str());
+
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESHOWWINDOW;
+    startup.wShowWindow = SW_SHOWNORMAL;
+    PROCESS_INFORMATION process = {};
+
+    const std::wstring directory = executable.substr(0, executable.find_last_of(L"\\/"));
+    if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE,
+                        CREATE_NEW_PROCESS_GROUP, nullptr, directory.c_str(),
+                        &startup, &process)) {
+        const DWORD error = GetLastError();
+        removeParentHook();
+        sStatus = "Falha ao iniciar CoopResenha (Windows " + std::to_string(error) + ").";
+        return;
+    }
+
+    sProcessHandle = process.hProcess;
+    sProcessId = process.dwProcessId;
+    CloseHandle(process.hThread);
+    sVisible = true;
+    sStatus = "Abrindo CoopResenha dentro do Enhanced...";
+}
+
+extern "C" void coopresenha_close(void) {
+    sVisible = false;
+    if (sAppWindow && IsWindow(sAppWindow)) {
+        PostMessageW(sAppWindow, WM_CLOSE, 0, 0);
+        sStatus = "Fechando CoopResenha...";
+        return;
+    }
+
+    if (sProcessHandle && WaitForSingleObject(sProcessHandle, 0) == WAIT_TIMEOUT) {
+        TerminateProcess(sProcessHandle, 0);
+        WaitForSingleObject(sProcessHandle, 1500);
+    }
+    if (sProcessHandle) {
+        releaseProcessHandles();
+    } else {
+        removeParentHook();
+        sStatus = "CoopResenha fechado.";
+    }
 }
 
 extern "C" void coopresenha_disconnect(void) {
-    coopresenha_shutdown();
+    coopresenha_close();
 }
 
 extern "C" bool coopresenha_is_connected(void) {
-    std::lock_guard<std::mutex> lock(sMutex);
-    return sConnected;
+    return sProcessHandle && WaitForSingleObject(sProcessHandle, 0) == WAIT_TIMEOUT &&
+           sAppWindow && IsWindow(sAppWindow);
 }
 
 extern "C" const char* coopresenha_get_status(void) {
-    static thread_local std::string copy;
-    std::lock_guard<std::mutex> lock(sMutex);
-    copy=sStatus;
-    return copy.c_str();
+    return sStatus.c_str();
 }
 
 extern "C" void coopresenha_update(void) {
-    for(int i=0;i<8;++i) {
-        std::array<std::string,4> item;
-        {
-            std::lock_guard<std::mutex> lock(sMutex);
-            if(sQueue.empty()) break;
-            item=std::move(sQueue.front());
-            sQueue.pop_front();
-        }
-        djui_notification_create(item[0].c_str(),item[1].c_str(),item[2].c_str(),item[3].c_str());
+    if (!sProcessHandle) {
+        return;
     }
+
+    if (WaitForSingleObject(sProcessHandle, 0) == WAIT_OBJECT_0) {
+        releaseProcessHandles();
+        sStatus = "CoopResenha foi fechado.";
+        return;
+    }
+
+    if (!sAppWindow || !IsWindow(sAppWindow)) {
+        HWND companion = findCompanionWindow();
+        if (companion) {
+            if (!embedCompanionWindow(companion)) {
+                sStatus = "Não foi possível incorporar a janela do CoopResenha ao jogo.";
+                PostMessageW(companion, WM_CLOSE, 0, 0);
+                return;
+            }
+            sStatus = sHotkeyRegistered
+                ? "CoopResenha integrado. Ctrl+Shift+F10 mostra ou oculta o chat."
+                : "CoopResenha integrado. Use Alt+F4 para fechar o chat.";
+        }
+        return;
+    }
+
+    updateCompanionBounds();
+}
+
+extern "C" void coopresenha_shutdown(void) {
+    if (sAppWindow && IsWindow(sAppWindow)) {
+        PostMessageW(sAppWindow, WM_CLOSE, 0, 0);
+    } else if (sProcessHandle && WaitForSingleObject(sProcessHandle, 0) == WAIT_TIMEOUT) {
+        TerminateProcess(sProcessHandle, 0);
+    }
+
+    if (sProcessHandle) {
+        if (WaitForSingleObject(sProcessHandle, 2000) == WAIT_TIMEOUT) {
+            TerminateProcess(sProcessHandle, 0);
+            WaitForSingleObject(sProcessHandle, 1000);
+        }
+        releaseProcessHandles();
+    } else {
+        removeParentHook();
+    }
+    sStatus = "Cliente CoopResenha encerrado.";
 }
