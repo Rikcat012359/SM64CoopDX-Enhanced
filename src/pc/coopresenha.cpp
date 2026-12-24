@@ -212,7 +212,15 @@ extern "C" void coopresenha_shutdown(void) {
         closesocket(server);
     }
     if(sWorker.joinable()) sWorker.join();
+    {
+        std::lock_guard<std::mutex> lock(sMutex);
+        sQueue.clear();
+    }
     WSACleanup();
+#else
+    std::lock_guard<std::mutex> lock(sMutex);
+    sQueue.clear();
+    sConnected=false;
 #endif
 }
 
