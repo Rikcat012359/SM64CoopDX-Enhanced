@@ -21,7 +21,7 @@ std::string sStatus = "Cliente CoopResenha integrado pronto.";
 RECT sLastClientRect = { 0, 0, 0, 0 };
 
 std::wstring getGameDirectory() {
-    std::vector<wchar_t> path(32768, L'\\0');
+    std::vector<wchar_t> path(32768, L'\0');
     DWORD length = GetModuleFileNameW(nullptr, path.data(), (DWORD)path.size());
     if (length == 0 || length >= path.size()) {
         return L"";
@@ -270,8 +270,8 @@ extern "C" void coopresenha_open(void) {
         return;
     }
 
-    std::vector<wchar_t> command(executable.size() + 3, L'\\0');
-    swprintf(command.data(), command.size(), L"\\\"%ls\\\"", executable.c_str());
+    std::vector<wchar_t> command(executable.size() + 3, L'\0');
+    swprintf(command.data(), command.size(), L"\"%ls\"", executable.c_str());
 
     STARTUPINFOW startup = {};
     startup.cb = sizeof(startup);
