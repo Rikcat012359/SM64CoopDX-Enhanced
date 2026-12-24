@@ -1,3 +1,4 @@
+#include <math.h>
 #include "djui.h"
 #include "sounds.h"
 #include "audio/external.h"
@@ -219,7 +220,7 @@ void djui_notification_update(void) {
 
         f32 alpha = elapsed > (DJUI_GAME_NOTIFICATION_LIFETIME - 1.0f)
             ? DJUI_GAME_NOTIFICATION_LIFETIME - elapsed : 1.0f;
-        alpha = clamp(alpha, 0.0f, 1.0f);
+        alpha = fmaxf(0.0f, fminf(alpha, 1.0f));
         djui_game_notification_set_alpha(item, alpha);
 
         visibleIndex++;
