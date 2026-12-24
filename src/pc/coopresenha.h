@@ -4,6 +4,8 @@
 extern "C" {
 #endif
 void coopresenha_init(void);
+void coopresenha_open(void);
+void coopresenha_close(void);
 void coopresenha_shutdown(void);
 void coopresenha_disconnect(void);
 bool coopresenha_is_connected(void);
