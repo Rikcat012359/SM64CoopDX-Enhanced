@@ -32,19 +32,28 @@ std::string lower(std::string value) {
     return value;
 }
 
-void sendReply(SOCKET client,int status,const char* reason,const std::string& body) {
+void sendReply(SOCKET client,int status,const char* reason,const std::string& body,
+               const std::string& allowedOrigin) {
     std::string header="HTTP/1.1 "+std::to_string(status)+" "+reason+"\r\n";
-    header+="Access-Control-Allow-Origin: *\r\n";
-    header+="Access-Control-Allow-Methods: POST, OPTIONS\r\n";
-    header+="Access-Control-Allow-Headers: Content-Type\r\n";
-    header+="Access-Control-Allow-Private-Network: true\r\n";
-    header+="Access-Control-Max-Age: 600\r\n";
+    if (!allowedOrigin.empty()) {
+        header+="Access-Control-Allow-Origin: "+allowedOrigin+"\r\n";
+        header+="Vary: Origin\r\n";
+        header+="Access-Control-Allow-Methods: POST, OPTIONS\r\n";
+        header+="Access-Control-Allow-Headers: Content-Type\r\n";
+        header+="Access-Control-Allow-Private-Network: true\r\n";
+        header+="Access-Control-Max-Age: 600\r\n";
+    }
     header+="Content-Type: application/json\r\n";
     header+="Cache-Control: no-store\r\n";
     header+="Connection: close\r\n";
     header+="Content-Length: "+std::to_string(body.size())+"\r\n\r\n";
     header+=body;
-    send(client,header.data(),(int)header.size(),0);
+    size_t sent=0;
+    while (sent<header.size()) {
+        int count=send(client,header.data()+sent,(int)(header.size()-sent),0);
+        if (count<=0) { break; }
+        sent+=(size_t)count;
+    }
 }
 
 void acceptNotification(const std::string& body) {
@@ -82,7 +91,8 @@ void handleClient(SOCKET client) {
         if(headerEnd==std::string::npos) {
             headerEnd=request.find("\r\n\r\n");
             if(headerEnd!=std::string::npos) {
-                std::string headers=lower(request.substr(0,headerEnd));
+                std::string rawHeaders=request.substr(0,headerEnd);
+                std::string headers=lower(rawHeaders);
                 size_t at=headers.find("\r\ncontent-length:");
                 if(at!=std::string::npos) {
                     at+=17;
@@ -96,14 +106,35 @@ void handleClient(SOCKET client) {
 
     const size_t lineEnd=request.find("\r\n");
     const std::string firstLine=lineEnd==std::string::npos?request:request.substr(0,lineEnd);
+    std::string origin;
+    if(headerEnd!=std::string::npos) {
+        const std::string rawHeaders=request.substr(0,headerEnd);
+        const std::string headers=lower(rawHeaders);
+        size_t originAt=headers.find("\r\norigin:");
+        if(originAt!=std::string::npos) {
+            size_t valueAt=originAt+9;
+            while(valueAt<rawHeaders.size()&&(rawHeaders[valueAt]==' '||rawHeaders[valueAt]=='\t')) ++valueAt;
+            size_t valueEnd=rawHeaders.find("\r\n",valueAt);
+            origin=rawHeaders.substr(valueAt,valueEnd==std::string::npos?std::string::npos:valueEnd-valueAt);
+        }
+    }
+    const bool allowedOrigin=lower(origin)=="https://rikcat012359.github.io";
+
     if(firstLine.rfind("OPTIONS ",0)==0) {
-        sendReply(client,204,"No Content","");
+        if(allowedOrigin) sendReply(client,204,"No Content","",origin);
+        else sendReply(client,403,"Forbidden","{\"received\":false}","");
     } else if(firstLine.rfind("POST /coopresenha/notification ",0)==0&&headerEnd!=std::string::npos) {
-        std::string body=request.substr(headerEnd+4,contentLength);
-        acceptNotification(body);
-        sendReply(client,200,"OK","{\"received\":true}");
+        if(!allowedOrigin) {
+            sendReply(client,403,"Forbidden","{\"received\":false}","");
+        } else if(contentLength>4096 || request.size()<headerEnd+4+contentLength) {
+            sendReply(client,413,"Payload Too Large","{\"received\":false}",origin);
+        } else {
+            std::string body=request.substr(headerEnd+4,contentLength);
+            acceptNotification(body);
+            sendReply(client,200,"OK","{\"received\":true}",origin);
+        }
     } else {
-        sendReply(client,404,"Not Found","{\"received\":false}");
+        sendReply(client,404,"Not Found","{\"received\":false}","");
     }
 }
 
