@@ -8,7 +8,8 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include "pc/djui/djui_popup.h"
+extern "C" void djui_notification_create(const char* title, const char* sender,
+                                      const char* preview, const char* context);
 #include "pc/utils/json.hpp"
 #if defined(_WIN32)
 #include <winsock2.h>
