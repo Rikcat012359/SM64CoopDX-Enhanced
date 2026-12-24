@@ -228,3 +228,16 @@ void djui_notification_update(void) {
         item = next;
     }
 }
+
+void djui_notification_shutdown(void) {
+    struct DjuiGameNotification* item = sGameNotificationHead;
+    sGameNotificationHead = NULL;
+    while (item != NULL) {
+        struct DjuiGameNotification* next = item->next;
+        if (item->rect != NULL) {
+            djui_base_destroy(&item->rect->base);
+        }
+        free(item);
+        item = next;
+    }
+}
