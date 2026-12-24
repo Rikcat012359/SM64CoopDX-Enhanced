@@ -27,8 +27,8 @@ void djui_panel_coopresenha_create(struct DjuiBase* caller) {
     struct DjuiBase* body = djui_three_panel_get_body(panel);
 
     struct DjuiText* info = djui_text_create(body,
-        "Receba mensagens do CoopResenha dentro do Enhanced.\\n"
-        "Mantenha o CoopResenha aberto no mesmo computador.\\n"
+        "Receba mensagens do CoopResenha dentro do Enhanced.\n"
+        "Mantenha o CoopResenha aberto no mesmo computador.\n"
         "A integração usa apenas uma conexão local; não precisa digitar sua senha no jogo.");
     djui_base_set_size_type(&info->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
     djui_base_set_size(&info->base, 1.0f, 86.0f);
