@@ -3,7 +3,7 @@ name: Build SM64CoopDX Enhanced (Windows 1.5.1)
 on:
   workflow_dispatch:
   push:
-    branches: [main, windows-1.5.1]
+    branches: [main, windows-1.5.1, coopresenha-game-integration]
   pull_request:
     branches: [main, windows-1.5.1]
 
