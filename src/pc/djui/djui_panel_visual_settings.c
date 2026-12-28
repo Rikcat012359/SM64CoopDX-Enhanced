@@ -9,9 +9,9 @@ static void djui_panel_visual_settings_apply(UNUSED struct DjuiBase* caller) {
     configfile_save(configfile_name());
 }
 
-static void djui_panel_visual_settings_back(UNUSED struct DjuiBase* caller) {
+static void djui_panel_visual_settings_back(struct DjuiBase* caller) {
     configfile_save(configfile_name());
-    djui_panel_menu_back(NULL);
+    djui_panel_menu_back(caller);
 }
 
 void djui_panel_visual_settings_create(struct DjuiBase* caller) {
