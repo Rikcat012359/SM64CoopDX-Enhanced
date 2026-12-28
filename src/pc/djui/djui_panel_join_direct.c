@@ -86,7 +86,7 @@ UNUSED static bool djui_panel_join_direct_ip_valid(char* buffer) {
 
 static void djui_panel_join_direct_ip_text_change(struct DjuiBase* caller) {
     struct DjuiInputbox* inputbox1 = (struct DjuiInputbox*)caller;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     struct DjuiColor* textColor = &theme->interactables.textColor;
     if (strlen(inputbox1->buffer) > 2) {
         djui_inputbox_set_text_color(inputbox1, textColor->r, textColor->g, textColor->b, textColor->a);
