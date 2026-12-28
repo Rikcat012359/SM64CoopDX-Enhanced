@@ -4,6 +4,7 @@
 #include "djui_chat_message.h"
 
 #define ENHANCED_CHAT_HISTORY_MAX 100
+#define ENHANCED_CHAT_HISTORY_LINE_SIZE (MAX_CONFIG_STRING + MAX_CHAT_MSG_LENGTH + 64)
 
 struct EnhancedChatHistoryEntry {
     time_t timestamp;
