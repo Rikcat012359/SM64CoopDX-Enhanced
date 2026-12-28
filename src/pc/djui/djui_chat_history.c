@@ -6,7 +6,6 @@
 #include "djui_chat_history.h"
 
 #define ENHANCED_CHAT_HISTORY_FILE "enhanced_chat_history.txt"
-#define ENHANCED_CHAT_HISTORY_LINE_SIZE (MAX_CONFIG_STRING + MAX_CHAT_MSG_LENGTH + 64)
 
 static struct EnhancedChatHistoryEntry sEntries[ENHANCED_CHAT_HISTORY_MAX];
 static s32 sEntryCount = 0;
