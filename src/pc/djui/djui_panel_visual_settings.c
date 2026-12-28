@@ -2,10 +2,31 @@
 #include "djui_panel.h"
 #include "djui_panel_menu.h"
 #include "djui_theme.h"
+#include "djui_rect.h"
 #include "djui_panel_visual_settings.h"
 #include "pc/configfile.h"
 
+static struct DjuiRect* sThemePreviewRect = NULL;
+static struct DjuiText* sThemePreviewText = NULL;
+
 static void djui_panel_visual_settings_apply(UNUSED struct DjuiBase* caller) {
+    configfile_save(configfile_name());
+}
+
+static void djui_panel_visual_settings_theme_change(UNUSED struct DjuiBase* caller) {
+    if (configDjuiTheme >= DJUI_THEME_MAX) {
+        configDjuiTheme = DJUI_THEME_DARK;
+    }
+    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    if (sThemePreviewRect != NULL && sThemePreviewText != NULL) {
+        struct DjuiColor rectColor = theme->threePanels.rectColor;
+        struct DjuiColor borderColor = theme->threePanels.borderColor;
+        struct DjuiColor textColor = theme->interactables.textColor;
+        djui_base_set_color(&sThemePreviewRect->base, rectColor.r, rectColor.g, rectColor.b, rectColor.a);
+        djui_base_set_border_color(&sThemePreviewRect->base, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
+        djui_base_set_color(&sThemePreviewText->base, textColor.r, textColor.g, textColor.b, textColor.a);
+        djui_text_set_text(sThemePreviewText, theme->name);
+    }
     configfile_save(configfile_name());
 }
 
@@ -37,7 +58,17 @@ void djui_panel_visual_settings_create(struct DjuiBase* caller) {
     for (int i = 0; i < DJUI_THEME_MAX; i++) {
         themeChoices[i] = (char*)gDjuiThemes[i]->name;
     }
-    djui_selectionbox_create(body, "Tema da interface", themeChoices, DJUI_THEME_MAX, &configDjuiTheme, djui_panel_visual_settings_apply);
+    djui_selectionbox_create(body, "Tema da interface", themeChoices, DJUI_THEME_MAX, &configDjuiTheme, djui_panel_visual_settings_theme_change);
+
+    sThemePreviewRect = djui_rect_create(body);
+    djui_base_set_size_type(&sThemePreviewRect->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
+    djui_base_set_size(&sThemePreviewRect->base, 1.0f, 34);
+    djui_base_set_border_width(&sThemePreviewRect->base, 2);
+    sThemePreviewText = djui_text_create(&sThemePreviewRect->base, gDjuiThemes[configDjuiTheme]->name);
+    djui_base_set_size_type(&sThemePreviewText->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+    djui_base_set_size(&sThemePreviewText->base, 1.0f, 1.0f);
+    djui_text_set_alignment(sThemePreviewText, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
+    djui_panel_visual_settings_theme_change(NULL);
 
     struct DjuiText* themeHint = djui_text_create(body, "O menu Enchanted continua usando Galaxy. O tema escolhido vale para os demais menus.");
     djui_base_set_size_type(&themeHint->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
