@@ -52,7 +52,7 @@ static void djui_panel_host_mods_description_create(void) {
     f32 bodyHeight = 1000;
 
     struct DjuiThreePanel* panel = djui_three_panel_create(&gDjuiRoot->base, 64, bodyHeight, 0);
-    struct DjuiThreePanelTheme theme = gDjuiThemes[configDjuiTheme]->threePanels;
+    struct DjuiThreePanelTheme theme = djui_theme_get_current()->threePanels;
 
     djui_base_set_alignment(&panel->base, DJUI_HALIGN_RIGHT, DJUI_VALIGN_CENTER);
     djui_base_set_size_type(&panel->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_RELATIVE);
