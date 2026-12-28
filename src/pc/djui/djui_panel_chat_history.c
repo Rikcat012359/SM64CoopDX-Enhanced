@@ -8,7 +8,7 @@
 #include "djui_chat_history.h"
 #include "djui_panel_chat_history.h"
 
-#define CHAT_HISTORY_ITEMS_PER_PAGE 5
+#define CHAT_HISTORY_ITEMS_PER_PAGE 4
 
 static struct DjuiFlowLayout* sChatHistoryList = NULL;
 static struct DjuiInputbox* sChatHistorySearch = NULL;
@@ -126,8 +126,12 @@ static void chat_history_previous(UNUSED struct DjuiBase* caller) {
 }
 
 static void chat_history_next(UNUSED struct DjuiBase* caller) {
-    sChatHistoryPage++;
-    chat_history_rebuild();
+    s32 matches = chat_history_count_matches((sChatHistorySearch != NULL) ? sChatHistorySearch->buffer : "");
+    s32 pageCount = (matches + CHAT_HISTORY_ITEMS_PER_PAGE - 1) / CHAT_HISTORY_ITEMS_PER_PAGE;
+    if (sChatHistoryPage + 1 < pageCount) {
+        sChatHistoryPage++;
+        chat_history_rebuild();
+    }
 }
 
 static void chat_history_back(struct DjuiBase* caller) {
@@ -137,7 +141,7 @@ static void chat_history_back(struct DjuiBase* caller) {
 void djui_panel_chat_history_create(struct DjuiBase* caller) {
     struct DjuiThreePanel* panel = djui_panel_menu_create_coopdx("Histórico do chat", false);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
-    djui_flow_layout_set_margin((struct DjuiFlowLayout*)body, 8);
+    djui_flow_layout_set_margin((struct DjuiFlowLayout*)body, 4);
 
     struct DjuiText* searchLabel = djui_text_create(body, "Pesquisar por jogador ou mensagem");
     djui_base_set_size_type(&searchLabel->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
@@ -151,10 +155,10 @@ void djui_panel_chat_history_create(struct DjuiBase* caller) {
 
     sChatHistoryList = djui_flow_layout_create(body);
     djui_base_set_size_type(&sChatHistoryList->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
-    djui_base_set_size(&sChatHistoryList->base, 1.0f, 240);
+    djui_base_set_size(&sChatHistoryList->base, 1.0f, 190);
     djui_base_set_color(&sChatHistoryList->base, 0, 0, 0, 0);
     djui_flow_layout_set_flow_direction(sChatHistoryList, DJUI_FLOW_DIR_DOWN);
-    djui_flow_layout_set_margin(sChatHistoryList, 6);
+    djui_flow_layout_set_margin(sChatHistoryList, 3);
 
     sChatHistoryPageStatus = djui_text_create(body, "");
     djui_base_set_size_type(&sChatHistoryPageStatus->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
