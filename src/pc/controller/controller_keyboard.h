@@ -7,6 +7,7 @@
 # define VK_BASE_KEYBOARD 0x0000
 
 #define SCANCODE_ESCAPE          1
+#define SCANCODE_F9             67
 #define SCANCODE_BACKSPACE      14
 #define SCANCODE_ENTER          28
 #define SCANCODE_SHIFT_LEFT     42

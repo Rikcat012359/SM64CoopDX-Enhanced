@@ -320,6 +320,26 @@ static struct DjuiTheme sDjuiThemeGalaxy = {
         .borderColor = { 90, 110, 220, 255 }
     },
     .panels = { .hudFontHeader = true }
+}; 
+
+static struct DjuiTheme sDjuiThemeHighContrast = {
+    .id = "HIGH_CONTRAST_THEME",
+    .name = "Alto contraste",
+    .interactables = {
+        .textColor = { 255, 255, 255, 255 },
+        .disabledTextColor = { 190, 190, 190, 255 },
+        .defaultRectColor = { 0, 0, 0, 255 },
+        .cursorDownRectColor = { 255, 255, 0, 255 },
+        .hoveredRectColor = { 35, 35, 35, 255 },
+        .defaultBorderColor = { 255, 255, 255, 255 },
+        .cursorDownBorderColor = { 0, 255, 255, 255 },
+        .hoveredBorderColor = { 255, 255, 0, 255 }
+    },
+    .threePanels = {
+        .rectColor = { 0, 0, 0, 255 },
+        .borderColor = { 255, 255, 0, 255 }
+    },
+    .panels = { .hudFontHeader = true }
 };
 
 struct DjuiTheme* gDjuiThemes[] = {
@@ -332,7 +352,8 @@ struct DjuiTheme* gDjuiThemes[] = {
     &sDjuiThemePeach,
     &sDjuiThemeWario,
     &sDjuiThemeSunshine,
-    &sDjuiThemeGalaxy
+    &sDjuiThemeGalaxy,
+    &sDjuiThemeHighContrast
 };
 
 static s32 sDjuiThemeOverride = -1;
@@ -364,6 +385,7 @@ struct DjuiColor djui_theme_shade_color(struct DjuiColor color, f32 mult) {
 
 void djui_themes_init(void) {
     for (s32 i = 0; i < DJUI_THEME_MAX; i++) {
+        if (i == DJUI_THEME_HIGH_CONTRAST) { continue; }
         gDjuiThemes[i]->name = djui_language_get("DJUI_THEMES", gDjuiThemes[i]->id);
     }
 }

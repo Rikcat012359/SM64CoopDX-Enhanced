@@ -26,7 +26,7 @@ static void djui_panel_display_framerate_mode_change(UNUSED struct DjuiBase* cal
 
 static void djui_panel_display_frame_limit_text_change(struct DjuiBase* caller) {
     struct DjuiInputbox* inputbox1 = (struct DjuiInputbox*)caller;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     struct DjuiColor* textColor = &theme->interactables.textColor;
     s32 frameLimit = atoi(inputbox1->buffer);
     if (frameLimit >= 30 && frameLimit <= 3000) {

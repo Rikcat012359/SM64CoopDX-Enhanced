@@ -305,8 +305,48 @@ void render_hud_power_meter(void) {
 #define HUD_TOP_Y 209
 #endif
 
+
+static void create_dl_ortho_matrix_enhanced(bool useWideEuProjection) {
+    Mtx *matrix = (Mtx *)alloc_display_list(sizeof(Mtx));
+    if (matrix == NULL) {
+        return;
+    }
+
+    f32 left = 0.0f;
+    f32 right = SCREEN_WIDTH;
+#ifdef VERSION_EU
+    if (useWideEuProjection) {
+        left = -16.0f;
+        right = SCREEN_WIDTH + 16.0f;
+    }
+#else
+    (void)useWideEuProjection;
+#endif
+
+    f32 top = 0.0f;
+    f32 bottom = SCREEN_HEIGHT;
+    f32 scale = 1.0f;
+    switch (configEnhancedHudScale) {
+        case 1: scale = 0.90f; break;
+        case 2: scale = 0.80f; break;
+        default: scale = 1.0f; break;
+    }
+
+    f32 centerX = (left + right) * 0.5f;
+    f32 centerY = (top + bottom) * 0.5f;
+    f32 halfWidth = (right - left) * 0.5f / scale;
+    f32 halfHeight = (bottom - top) * 0.5f / scale;
+
+    create_dl_identity_matrix();
+    guOrtho(matrix, centerX - halfWidth, centerX + halfWidth,
+            centerY - halfHeight, centerY + halfHeight, -10.0f, 10.0f, 1.0f);
+    gSPPerspNormalize(gDisplayListHead++, 0xFFFF);
+    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+              G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
+}
+
 void render_hud_icon(Vtx *vtx, const Texture *texture, u32 fmt, u32 siz, s32 texW, s32 texH, s32 x, s32 y, s32 w, s32 h, s32 tileX, s32 tileY, s32 tileW, s32 tileH) {
-    create_dl_ortho_matrix();
+    create_dl_ortho_matrix_enhanced(false);
     if (!vtx) {
         vtx = alloc_display_list(sizeof(Vtx) * 4);
         vtx[0] = (Vtx) {{{ x,     y - h, 0 }, 0, {  tileX          << 5, (tileY + tileH) << 5 }, { 0xFF, 0xFF, 0xFF, 0xFF }}};
@@ -596,9 +636,6 @@ void render_hud_camera_status(void) {
  */
 void render_hud(void) {
     s16 hudDisplayFlags;
-#ifdef VERSION_EU
-    Mtx *mtx;
-#endif
 
     hudDisplayFlags = gHudDisplay.flags;
 
@@ -608,24 +645,14 @@ void render_hud(void) {
         sPowerMeterVisibleTimer = 0;
     } else {
 #ifdef VERSION_EU
-        // basically create_dl_ortho_matrix but guOrtho screen width is different
-
-        mtx = alloc_display_list(sizeof(*mtx));
-        if (mtx == NULL) {
-            return;
-        }
-        create_dl_identity_matrix();
-        guOrtho(mtx, -16.0f, SCREEN_WIDTH + 16, 0, SCREEN_HEIGHT, -10.0f, 10.0f, 1.0f);
-        gSPPerspNormalize(gDisplayListHead++, 0xFFFF);
-        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(mtx),
-                G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
+        create_dl_ortho_matrix_enhanced(true);
 #else
-        create_dl_ortho_matrix();
+        create_dl_ortho_matrix_enhanced(false);
 #endif
 
-        bool showHud = (!gDjuiInMainMenu && !gOverrideHideHud);
+        bool showHud = (!gDjuiInMainMenu && !gOverrideHideHud && !configEnhancedHideHud);
 
-        if (gCurrentArea != NULL && gCurrentArea->camera != NULL && gCurrentArea->camera->mode == CAMERA_MODE_INSIDE_CANNON) {
+        if (!configEnhancedHideHud && gCurrentArea != NULL && gCurrentArea->camera != NULL && gCurrentArea->camera->mode == CAMERA_MODE_INSIDE_CANNON) {
             render_hud_cannon_reticle();
         }
 

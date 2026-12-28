@@ -10,6 +10,7 @@
 #include "djui_fps_display.h"
 #include "djui_lua_profiler.h"
 #include "../debuglog.h"
+#include "pc/configfile.h"
 #include "pc/cliopts.h"
 #include "game/level_update.h"
 #include "pc/lua/smlua_hooks.h"
@@ -189,6 +190,50 @@ void djui_reset_hud_params(void) {
     djui_hud_reset_scissor();
 }
 
+
+static void djui_render_enhanced_retro_filter(void) {
+    if (configEnhancedRetroFilter == 0 || gDjuiInMainMenu || djui_hud_is_pause_menu_created()) {
+        return;
+    }
+
+    djui_reset_hud_params();
+    djui_hud_set_resolution(RESOLUTION_DJUI);
+
+    f32 screenWidth = (f32)djui_hud_get_screen_width();
+    f32 screenHeight = (f32)djui_hud_get_screen_height();
+    if (screenWidth <= 0.0f || screenHeight <= 0.0f) {
+        djui_reset_hud_params();
+        return;
+    }
+
+    switch (configEnhancedRetroFilter) {
+        case 1: { // CRT: subtle darkening and scanlines
+            djui_hud_set_color(0, 0, 0, 26);
+            djui_hud_render_rect(0, 0, screenWidth, screenHeight);
+            djui_hud_set_color(0, 0, 0, 24);
+            for (f32 y = 4.0f; y < screenHeight; y += 8.0f) {
+                djui_hud_render_rect(0, y, screenWidth, 1.0f);
+            }
+        } break;
+        case 2: { // VHS: a restrained cool tint with two tracking bands
+            djui_hud_set_color(28, 48, 92, 30);
+            djui_hud_render_rect(0, 0, screenWidth, screenHeight);
+            djui_hud_set_color(150, 35, 70, 26);
+            djui_hud_render_rect(0, screenHeight * 0.28f, screenWidth, 2.0f);
+            djui_hud_set_color(35, 130, 150, 22);
+            djui_hud_render_rect(0, screenHeight * 0.72f, screenWidth, 2.0f);
+        } break;
+        case 3: { // Sepia
+            djui_hud_set_color(125, 78, 34, 38);
+            djui_hud_render_rect(0, 0, screenWidth, screenHeight);
+        } break;
+        default:
+            break;
+    }
+
+    djui_reset_hud_params();
+}
+
 void djui_render(void) {
     if (!sDjuiInited || gDjuiDisabled) { return; }
 
@@ -220,6 +265,8 @@ void djui_render(void) {
         memcpy(gDisplayListHead, sHookHudRenderGfx, sHookHudRenderGfxSize);
         gDisplayListHead += sHookHudRenderGfxSize / sizeof(Gfx);
     }
+
+    djui_render_enhanced_retro_filter();
 
     djui_panel_update();
     djui_popup_update();
