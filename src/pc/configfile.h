@@ -202,6 +202,9 @@ extern bool         configDjuiThemeCenter;
 extern bool         configDjuiThemeGradients;
 extern unsigned int configDjuiThemeFont;
 extern unsigned int configDjuiScale;
+extern bool         configEnhancedHideHud;
+extern unsigned int configEnhancedHudScale;
+extern unsigned int configEnhancedRetroFilter;
 // other
 extern unsigned int configRulesVersion;
 extern bool         configHideSocketWarning;
