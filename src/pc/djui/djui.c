@@ -211,7 +211,7 @@ static void djui_render_enhanced_retro_filter(void) {
             djui_hud_set_color(0, 0, 0, 26);
             djui_hud_render_rect(0, 0, screenWidth, screenHeight);
             djui_hud_set_color(0, 0, 0, 24);
-            for (f32 y = 2.0f; y < screenHeight; y += 4.0f) {
+            for (f32 y = 4.0f; y < screenHeight; y += 8.0f) {
                 djui_hud_render_rect(0, y, screenWidth, 1.0f);
             }
         } break;
