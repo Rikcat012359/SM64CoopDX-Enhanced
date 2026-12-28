@@ -192,7 +192,7 @@ void djui_reset_hud_params(void) {
 
 
 static void djui_render_enhanced_retro_filter(void) {
-    if (configEnhancedRetroFilter == 0 || gDjuiInMainMenu || gDjuiPanelPauseCreated) {
+    if (configEnhancedRetroFilter == 0 || gDjuiInMainMenu || djui_hud_is_pause_menu_created()) {
         return;
     }
 
