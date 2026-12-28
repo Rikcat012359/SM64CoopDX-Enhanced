@@ -160,7 +160,7 @@ static char* djui_panel_player_edit_palette_preset_name_get_text(void) {
 
 static void djui_panel_player_edit_palette_preset_name_text_change(struct DjuiBase* caller) {
     struct DjuiInputbox* inputbox1 = (struct DjuiInputbox*)caller;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     struct DjuiColor* textColor = &theme->interactables.textColor;
     if (djui_panel_player_edit_palette_preset_name_valid(inputbox1->buffer)) {
         djui_inputbox_set_text_color(inputbox1, textColor->r, textColor->g, textColor->b, textColor->a);
@@ -171,7 +171,7 @@ static void djui_panel_player_edit_palette_preset_name_text_change(struct DjuiBa
 
 static void djui_panel_player_edit_palette_preset_name_on_focus_end(struct DjuiBase* caller) {
     struct DjuiInputbox* inputbox1 = (struct DjuiInputbox*)caller;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     struct DjuiColor* textColor = &theme->interactables.textColor;
     if (!djui_panel_player_edit_palette_preset_name_valid(inputbox1->buffer)) {
         djui_inputbox_set_text(inputbox1, djui_panel_player_edit_palette_preset_name_get_text());
@@ -407,7 +407,7 @@ static char *djui_panel_player_name_default_get(void) {
 
 static void djui_panel_player_name_text_change(struct DjuiBase* caller) {
     struct DjuiInputbox* inputbox1 = (struct DjuiInputbox*)caller;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     struct DjuiColor* textColor = &theme->interactables.textColor;
     if (network_player_name_valid(inputbox1->buffer)) {
         djui_inputbox_set_text_color(inputbox1, textColor->r, textColor->g, textColor->b, textColor->a);
@@ -418,7 +418,7 @@ static void djui_panel_player_name_text_change(struct DjuiBase* caller) {
 
 static void djui_panel_player_name_on_focus_end(struct DjuiBase* caller) {
     struct DjuiInputbox* inputbox1 = (struct DjuiInputbox*)caller;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     struct DjuiColor* textColor = &theme->interactables.textColor;
     if (!network_player_name_valid(inputbox1->buffer)) {
         djui_inputbox_set_text(inputbox1, djui_panel_player_name_default_get());
