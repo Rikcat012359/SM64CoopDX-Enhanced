@@ -649,7 +649,7 @@ static void djui_inputbox_destroy(struct DjuiBase* base) {
 struct DjuiInputbox* djui_inputbox_create(struct DjuiBase* parent, u16 bufferSize) {
     struct DjuiInputbox* inputbox = calloc(1, sizeof(struct DjuiInputbox));
     struct DjuiBase* base         = &inputbox->base;
-    struct DjuiTheme* theme       = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme       = djui_theme_get_current();
     struct DjuiColor* textColor = &theme->interactables.textColor;
     inputbox->bufferSize = bufferSize;
     inputbox->buffer = calloc(bufferSize, sizeof(char));
