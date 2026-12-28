@@ -324,7 +324,7 @@ static struct DjuiTheme sDjuiThemeGalaxy = {
 
 static struct DjuiTheme sDjuiThemeHighContrast = {
     .id = "HIGH_CONTRAST_THEME",
-    .name = "High Contrast",
+    .name = "Alto contraste",
     .interactables = {
         .textColor = { 255, 255, 255, 255 },
         .disabledTextColor = { 190, 190, 190, 255 },
@@ -339,7 +339,7 @@ static struct DjuiTheme sDjuiThemeHighContrast = {
         .rectColor = { 0, 0, 0, 255 },
         .borderColor = { 255, 255, 0, 255 }
     },
-    .panels = { .hudFontHeader = false }
+    .panels = { .hudFontHeader = true }
 };
 
 struct DjuiTheme* gDjuiThemes[] = {
