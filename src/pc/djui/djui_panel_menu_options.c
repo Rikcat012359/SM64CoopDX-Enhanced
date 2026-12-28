@@ -180,3 +180,8 @@ void djui_panel_main_menu_create(struct DjuiBase* caller) {
 
     djui_panel_add(caller, panel, NULL);
 }
+
+
+void djui_panel_menu_options_apply_theme(void) {
+    djui_panel_menu_options_djui_setting_change(NULL);
+}
