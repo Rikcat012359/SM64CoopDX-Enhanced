@@ -24,6 +24,7 @@ static int keyboard_mapping[MAX_KEYBINDS][2];
 static int num_keybinds = 0;
 
 static u32 keyboard_lastkey = VK_INVALID;
+static bool sQuickHudKeyDown = false;
 
 static int keyboard_map_scancode(int scancode) {
     int ret = 0;
@@ -44,6 +45,18 @@ bool keyboard_on_key_down(int scancode) {
         return FALSE;
     }
 
+    if (scancode == SCANCODE_F9 && keyboard_map_scancode(scancode) == 0) {
+        if (!sQuickHudKeyDown) {
+            sQuickHudKeyDown = true;
+            if (!gDjuiInMainMenu && !gDjuiPanelPauseCreated && !gDjuiChatBoxFocus) {
+                configEnhancedHideHud = !configEnhancedHideHud;
+                configfile_save(configfile_name());
+            }
+        }
+        keyboard_lastkey = scancode;
+        return false;
+    }
+
     int mapped = keyboard_map_scancode(scancode);
     keyboard_buttons_down |= mapped;
     keyboard_lastkey = scancode;
@@ -51,6 +64,9 @@ bool keyboard_on_key_down(int scancode) {
 }
 
 bool keyboard_on_key_up(int scancode) {
+    if (scancode == SCANCODE_F9) {
+        sQuickHudKeyDown = false;
+    }
     djui_interactable_on_key_up(scancode);
 
     int mapped = keyboard_map_scancode(scancode);
@@ -62,6 +78,7 @@ bool keyboard_on_key_up(int scancode) {
 
 void keyboard_on_all_keys_up(void) {
     keyboard_buttons_down = 0;
+    sQuickHudKeyDown = false;
 }
 
 void keyboard_on_text_input(char* text) {
