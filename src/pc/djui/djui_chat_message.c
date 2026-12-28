@@ -5,6 +5,7 @@
 #include "audio/external.h"
 #include "game/mario_misc.h"
 #include "djui.h"
+#include "djui_chat_history.h"
 #include "djui_hud_utils.h"
 #include "pc/debuglog.h"
 #include "pc/lua/smlua_hooks.h"
@@ -60,6 +61,8 @@ void djui_chat_message_create_from(u8 globalIndex, const char* message) {
     if (!allowMessage) {
         return;
     }
+
+    djui_chat_history_add(np->name, message);
 
     const char* playerColorString = network_get_player_text_color_string(np->localIndex);
     char chatMsg[MAX_CHAT_PACKET_LENGTH] = { 0 };
