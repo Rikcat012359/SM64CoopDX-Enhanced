@@ -20,7 +20,7 @@ static u8 sCursorBlink = 0;
 
 static void djui_inputbox_update_style(struct DjuiBase* base) {
     struct DjuiInputbox* inputbox = (struct DjuiInputbox*)base;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     if (!inputbox->base.enabled) {
         struct DjuiColor bc = djui_theme_shade_color(theme->interactables.defaultBorderColor, 0.6f);
         struct DjuiColor rc = djui_theme_shade_color(theme->interactables.defaultRectColor, 0.6f);
