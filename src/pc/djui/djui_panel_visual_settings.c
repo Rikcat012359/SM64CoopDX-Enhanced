@@ -38,6 +38,7 @@ static void djui_panel_visual_settings_back(struct DjuiBase* caller) {
 void djui_panel_visual_settings_create(struct DjuiBase* caller) {
     struct DjuiThreePanel* panel = djui_panel_menu_create_coopdx("Aparência e HUD", false);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
+    djui_flow_layout_set_margin((struct DjuiFlowLayout*)body, 8);
 
     djui_checkbox_create(body, "Ocultar HUD (atalho F9)", &configEnhancedHideHud, djui_panel_visual_settings_apply);
 
