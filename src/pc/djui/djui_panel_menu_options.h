@@ -11,3 +11,5 @@ struct MainMenuSounds {
 extern struct MainMenuSounds gMainMenuSounds[];
 
 void djui_panel_main_menu_create(struct DjuiBase* caller);
+
+void djui_panel_menu_options_apply_theme(void);
