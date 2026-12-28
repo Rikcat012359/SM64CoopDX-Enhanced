@@ -4,6 +4,7 @@
 #include "djui_theme.h"
 #include "djui_rect.h"
 #include "djui_panel_visual_settings.h"
+#include "djui_panel_menu_options.h"
 #include "pc/configfile.h"
 
 static struct DjuiRect* sThemePreviewRect = NULL;
@@ -33,6 +34,11 @@ static void djui_panel_visual_settings_theme_change(UNUSED struct DjuiBase* call
 static void djui_panel_visual_settings_back(struct DjuiBase* caller) {
     configfile_save(configfile_name());
     djui_panel_menu_back(caller);
+}
+
+static void djui_panel_visual_settings_apply_theme(UNUSED struct DjuiBase* caller) {
+    configfile_save(configfile_name());
+    djui_panel_menu_options_apply_theme();
 }
 
 void djui_panel_visual_settings_create(struct DjuiBase* caller) {
@@ -71,12 +77,13 @@ void djui_panel_visual_settings_create(struct DjuiBase* caller) {
     djui_text_set_alignment(sThemePreviewText, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
     djui_panel_visual_settings_theme_change(NULL);
 
-    struct DjuiText* themeHint = djui_text_create(body, "O menu Enchanted continua usando Galaxy. O tema escolhido vale para os demais menus.");
+    struct DjuiText* themeHint = djui_text_create(body, "Escolha o tema, confira a prévia e use Aplicar tema para atualizar os outros menus. O Enchanted continua em Galaxy.");
     djui_base_set_size_type(&themeHint->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
     djui_base_set_size(&themeHint->base, 1.0f, 36);
     djui_base_set_color(&themeHint->base, 190, 190, 190, 255);
     djui_text_set_alignment(themeHint, DJUI_HALIGN_LEFT, DJUI_VALIGN_TOP);
 
+    djui_button_create(body, "Aplicar tema", DJUI_BUTTON_STYLE_NORMAL, djui_panel_visual_settings_apply_theme);
     djui_button_create(body, DLANG(MENU, BACK), DJUI_BUTTON_STYLE_BACK, djui_panel_visual_settings_back);
 
     djui_panel_add(caller, panel, NULL);
