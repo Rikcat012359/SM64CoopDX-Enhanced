@@ -7,7 +7,7 @@
 
 static void djui_lobby_entry_update_style(struct DjuiBase* base) {
     struct DjuiLobbyEntry* entry = (struct DjuiLobbyEntry*)base;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
 
     if (!entry->base.enabled) {
         struct DjuiColor bc = djui_theme_shade_color(theme->interactables.defaultBorderColor, 0.3f);
@@ -84,7 +84,7 @@ struct DjuiLobbyEntry* djui_lobby_entry_create(struct DjuiBase* parent, char* ho
         djui_base_set_size_type(&text->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
         djui_base_set_size(&text->base, width, 1.0f);
 
-        struct DjuiColor tc = gDjuiThemes[configDjuiTheme]->interactables.textColor;
+        struct DjuiColor tc = djui_theme_get_current()->interactables.textColor;
         djui_base_set_color(&text->base, tc.r, tc.g, tc.b, tc.a);
         djui_text_set_alignment(text, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
         djui_text_set_drop_shadow(text, 64, 64, 64, 100);
