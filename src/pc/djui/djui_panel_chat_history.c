@@ -5,6 +5,7 @@
 #include "djui.h"
 #include "djui_panel.h"
 #include "djui_panel_menu.h"
+#include "djui_hud_utils.h"
 #include "djui_chat_history.h"
 #include "djui_panel_chat_history.h"
 
