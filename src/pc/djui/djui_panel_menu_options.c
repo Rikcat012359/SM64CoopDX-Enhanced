@@ -115,7 +115,7 @@ static void djui_panel_menu_options_djui_setting_change(UNUSED struct DjuiBase* 
     }
 
     if (gDjuiChatBox) {
-        struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+        struct DjuiTheme* theme = djui_theme_get_current();
         struct DjuiColor* textColor = &theme->interactables.textColor;
         djui_inputbox_set_text_color(gDjuiChatBox->chatInput, textColor->r, textColor->g, textColor->b, textColor->a);
     }
