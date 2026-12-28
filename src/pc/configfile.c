@@ -260,6 +260,9 @@ bool         configDjuiThemeCenter                = true;
 bool         configDjuiThemeGradients             = true;
 unsigned int configDjuiThemeFont                  = FONT_NORMAL;
 unsigned int configDjuiScale                      = 0;
+bool         configEnhancedHideHud               = false;
+unsigned int configEnhancedHudScale              = 0;
+unsigned int configEnhancedRetroFilter           = 0;
 // other
 unsigned int configRulesVersion                   = 0;
 bool         configHideSocketWarning              = false;
@@ -442,6 +445,9 @@ static const struct ConfigOption options[] = {
     {.name = "djui_theme_gradients",           .type = CONFIG_TYPE_BOOL,   .boolValue   = &configDjuiThemeGradients},
     {.name = "djui_theme_font",                .type = CONFIG_TYPE_UINT,   .uintValue   = &configDjuiThemeFont},
     {.name = "djui_scale",                     .type = CONFIG_TYPE_UINT,   .uintValue   = &configDjuiScale},
+    {.name = "enhanced_hide_hud",              .type = CONFIG_TYPE_BOOL,   .boolValue   = &configEnhancedHideHud},
+    {.name = "enhanced_hud_scale",             .type = CONFIG_TYPE_UINT,   .uintValue   = &configEnhancedHudScale},
+    {.name = "enhanced_retro_filter",          .type = CONFIG_TYPE_UINT,   .uintValue   = &configEnhancedRetroFilter},
     // other
     {.name = "rules_version",                  .type = CONFIG_TYPE_UINT,   .uintValue   = &configRulesVersion},
     {.name = "hide_socket_warning",            .type = CONFIG_TYPE_BOOL,   .boolValue   = &configHideSocketWarning},
@@ -885,6 +891,8 @@ NEXT_OPTION:
     if (configTabPlayerTextB > 255) { configTabPlayerTextB = 255; }
 
     if (configDjuiScale >= 5) { configDjuiScale = 0; }
+    if (configEnhancedHudScale >= 3) { configEnhancedHudScale = 0; }
+    if (configEnhancedRetroFilter >= 4) { configEnhancedRetroFilter = 0; }
 
     if (gCLIOpts.fullscreen == 1) {
         configWindow.fullscreen = true;
