@@ -45,7 +45,7 @@ static bool djui_panel_host_port_valid(void) {
 
 static void djui_panel_host_port_text_change(struct DjuiBase* caller) {
     struct DjuiInputbox* sInputboxPort = (struct DjuiInputbox*)caller;
-    struct DjuiTheme* theme = gDjuiThemes[configDjuiTheme];
+    struct DjuiTheme* theme = djui_theme_get_current();
     struct DjuiColor* textColor = &theme->interactables.textColor;
     if (djui_panel_host_port_valid()) {
         djui_inputbox_set_text_color(sInputboxPort, textColor->r, textColor->g, textColor->b, textColor->a);
