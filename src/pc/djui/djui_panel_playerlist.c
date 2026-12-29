@@ -598,32 +598,51 @@ static bool playerlist_lua_character_is_vanilla(lua_State* L, int charSelectInde
     return characterNumber == 1 && costume == 1;
 }
 
-static struct DjuiColor playerlist_lua_get_character_color(lua_State* L, int fullTableIndex,
-                                                            s32 characterNumber, struct NetworkPlayer* np) {
-    struct DjuiColor color = { 255, 255, 255, 255 };
-    if (fullTableIndex > 0) {
-        lua_rawgeti(L, fullTableIndex, characterNumber);
-        if (lua_istable(L, -1)) {
-            lua_getfield(L, -1, "color");
-            if (lua_istable(L, -1)) {
-                lua_getfield(L, -1, "r");
-                if (lua_isnumber(L, -1)) { color.r = (u8)lua_tointeger(L, -1); }
-                lua_pop(L, 1);
-                lua_getfield(L, -1, "g");
-                if (lua_isnumber(L, -1)) { color.g = (u8)lua_tointeger(L, -1); }
-                lua_pop(L, 1);
-                lua_getfield(L, -1, "b");
-                if (lua_isnumber(L, -1)) { color.b = (u8)lua_tointeger(L, -1); }
-                lua_pop(L, 1);
-            }
-            lua_pop(L, 1);
-        }
+static void playerlist_lua_read_character_color(lua_State* L, int characterTableIndex, struct DjuiColor* color) {
+    lua_getfield(L, characterTableIndex, "color");
+    if (lua_istable(L, -1)) {
+        lua_getfield(L, -1, "r");
+        if (lua_isnumber(L, -1)) { color->r = (u8)lua_tointeger(L, -1); }
+        lua_pop(L, 1);
+        lua_getfield(L, -1, "g");
+        if (lua_isnumber(L, -1)) { color->g = (u8)lua_tointeger(L, -1); }
+        lua_pop(L, 1);
+        lua_getfield(L, -1, "b");
+        if (lua_isnumber(L, -1)) { color->b = (u8)lua_tointeger(L, -1); }
         lua_pop(L, 1);
     }
-    if (color.r == 255 && color.g == 255 && color.b == 255) {
-        color.r = np->overridePalette.parts[SHIRT][0];
-        color.g = np->overridePalette.parts[SHIRT][1];
-        color.b = np->overridePalette.parts[SHIRT][2];
+    lua_pop(L, 1);
+}
+
+static struct DjuiColor playerlist_lua_get_character_color(lua_State* L, int charSelectIndex,
+                                                            int fullTableIndex, s32 characterNumber,
+                                                            s32 costume) {
+    struct DjuiColor color = { 255, 255, 255, 255 };
+    bool foundCurrentTable = false;
+
+    lua_getfield(L, charSelectIndex, "character_get_current_table");
+    if (lua_isfunction(L, -1)) {
+        lua_pushnil(L);
+        lua_pushinteger(L, costume);
+        if (lua_pcall(L, 2, 1, 0) == LUA_OK) {
+            if (lua_istable(L, -1)) {
+                playerlist_lua_read_character_color(L, lua_gettop(L), &color);
+                foundCurrentTable = true;
+            }
+            lua_pop(L, 1);
+        } else {
+            lua_pop(L, 1);
+        }
+    } else {
+        lua_pop(L, 1);
+    }
+
+    if (!foundCurrentTable && fullTableIndex > 0) {
+        lua_rawgeti(L, fullTableIndex, characterNumber);
+        if (lua_istable(L, -1)) {
+            playerlist_lua_read_character_color(L, lua_gettop(L), &color);
+        }
+        lua_pop(L, 1);
     }
     return color;
 }
@@ -656,7 +675,7 @@ static bool playerlist_lua_get_life_icon(lua_State* L, int charSelectIndex, int 
         if (iconString != NULL && iconString[0] != '\0') {
             snprintf(output->fallbackString, sizeof(output->fallbackString), "%s", iconString);
             output->fallbackStringValid = true;
-            output->fallbackColor = playerlist_lua_get_character_color(L, fullTableIndex, characterNumber, np);
+            output->fallbackColor = playerlist_lua_get_character_color(L, charSelectIndex, fullTableIndex, characterNumber, costume);
             found = true;
         }
     }
@@ -665,9 +684,8 @@ static bool playerlist_lua_get_life_icon(lua_State* L, int charSelectIndex, int 
 }
 
 static bool playerlist_try_charselect_head(struct NetworkPlayer* np, struct PlayerlistHeadIconData* output,
-                                            bool* hasCharSelect, bool* isNonVanilla) {
+                                            bool* isNonVanilla) {
     lua_State* L = gLuaState;
-    *hasCharSelect = false;
     *isNonVanilla = false;
     if (L == NULL) { return false; }
 
@@ -682,7 +700,6 @@ static bool playerlist_try_charselect_head(struct NetworkPlayer* np, struct Play
         return false;
     }
 
-    *hasCharSelect = true;
     bool registered = playerlist_lua_read_registered_head(L, fullTableIndex, characterNumber, costume, output);
     if (registered) {
         lua_settop(L, stackTop);
@@ -847,9 +864,8 @@ static void playerlist_update_icon(u8 row, struct NetworkPlayer* np, u8 charInde
         data->refreshAt = now + 1.0f;
         data->fallbackColor = (struct DjuiColor){ 255, 255, 255, 255 };
 
-        bool hasCharSelect = false;
         bool isNonVanilla = false;
-        bool hasCharSelectIcon = playerlist_try_charselect_head(np, data, &hasCharSelect, &isNonVanilla);
+        playerlist_try_charselect_head(np, data, &isNonVanilla);
         if (!data->layered && !data->fallbackTextureValid && !data->fallbackStringValid && !isNonVanilla) {
             if (playerlist_build_default_head_atlas(charIndex)) {
                 playerlist_set_default_head_data(data, charIndex);
@@ -866,8 +882,6 @@ static void playerlist_update_icon(u8 row, struct NetworkPlayer* np, u8 charInde
             data->fallbackTextureValid = data->fallbackTexture.texture != NULL;
         }
 
-        (void)hasCharSelectIcon;
-        (void)hasCharSelect;
     }
 
     if (data->fallbackStringValid) {
