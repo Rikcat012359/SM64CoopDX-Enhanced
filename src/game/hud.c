@@ -305,8 +305,44 @@ void render_hud_power_meter(void) {
 #define HUD_TOP_Y 209
 #endif
 
+static void create_dl_enhanced_hud_ortho_matrix(void) {
+    if (configEnhancedHudScale >= 3) {
+        create_dl_ortho_matrix();
+        return;
+    }
+
+    static const f32 hudScales[4] = { 0.75f, 0.85f, 0.95f, 1.0f };
+    f32 scale = hudScales[configEnhancedHudScale];
+    f32 baseWidth = SCREEN_WIDTH;
+#ifdef VERSION_EU
+    baseWidth += 32.0f;
+#endif
+    f32 marginX = baseWidth * (1.0f - scale) / (2.0f * scale);
+    f32 marginY = SCREEN_HEIGHT * (1.0f - scale) / (2.0f * scale);
+#ifdef VERSION_EU
+    f32 left = -16.0f - marginX;
+    f32 right = SCREEN_WIDTH + 16.0f + marginX;
+#else
+    f32 left = -marginX;
+    f32 right = SCREEN_WIDTH + marginX;
+#endif
+    f32 bottom = -marginY;
+    f32 top = SCREEN_HEIGHT + marginY;
+
+    Mtx* matrix = (Mtx*)alloc_display_list(sizeof(Mtx));
+    if (matrix == NULL) {
+        create_dl_ortho_matrix();
+        return;
+    }
+
+    create_dl_identity_matrix();
+    guOrtho(matrix, left, right, bottom, top, -10.0f, 10.0f, 1.0f);
+    gSPPerspNormalize(gDisplayListHead++, 0xFFFF);
+    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
+}
+
 void render_hud_icon(Vtx *vtx, const Texture *texture, u32 fmt, u32 siz, s32 texW, s32 texH, s32 x, s32 y, s32 w, s32 h, s32 tileX, s32 tileY, s32 tileW, s32 tileH) {
-    create_dl_ortho_matrix();
+    create_dl_enhanced_hud_ortho_matrix();
     if (!vtx) {
         vtx = alloc_display_list(sizeof(Vtx) * 4);
         vtx[0] = (Vtx) {{{ x,     y - h, 0 }, 0, {  tileX          << 5, (tileY + tileH) << 5 }, { 0xFF, 0xFF, 0xFF, 0xFF }}};
@@ -596,9 +632,6 @@ void render_hud_camera_status(void) {
  */
 void render_hud(void) {
     s16 hudDisplayFlags;
-#ifdef VERSION_EU
-    Mtx *mtx;
-#endif
 
     hudDisplayFlags = gHudDisplay.flags;
 
@@ -607,31 +640,7 @@ void render_hud(void) {
         sPowerMeterStoredHealth = 8;
         sPowerMeterVisibleTimer = 0;
     } else {
-#ifdef VERSION_EU
-        // basically create_dl_ortho_matrix but guOrtho screen width is different
-
-        mtx = alloc_display_list(sizeof(*mtx));
-        if (mtx == NULL) {
-            return;
-        }
-        create_dl_identity_matrix();
-        guOrtho(mtx, -16.0f, SCREEN_WIDTH + 16, 0, SCREEN_HEIGHT, -10.0f, 10.0f, 1.0f);
-        gSPPerspNormalize(gDisplayListHead++, 0xFFFF);
-        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(mtx),
-                G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
-#else
-        create_dl_ortho_matrix();
-#endif
-
-        static const f32 enhancedHudScales[4] = { 0.75f, 0.85f, 0.95f, 1.0f };
-        bool enhancedHudScalePushed = false;
-        if (configEnhancedHudScale < 3) {
-            f32 hudScale = enhancedHudScales[configEnhancedHudScale];
-            create_dl_translation_matrix(MENU_MTX_PUSH, SCREEN_WIDTH * 0.5f, SCREEN_HEIGHT * 0.5f, 0);
-            create_dl_scale_matrix(MENU_MTX_NOPUSH, hudScale, hudScale, 1.0f);
-            create_dl_translation_matrix(MENU_MTX_NOPUSH, -SCREEN_WIDTH * 0.5f, -SCREEN_HEIGHT * 0.5f, 0);
-            enhancedHudScalePushed = true;
-        }
+        create_dl_enhanced_hud_ortho_matrix();
 
         bool showHud = (!gDjuiInMainMenu && !gOverrideHideHud && !configEnhancedHudHidden);
 
@@ -678,8 +687,5 @@ void render_hud(void) {
             render_hud_timer();
         }
 
-        if (enhancedHudScalePushed) {
-            gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
-        }
     }
 }
