@@ -86,6 +86,9 @@ enum GraphicsBackend configGraphicsBackend        = GAPI_GL;
 unsigned int configFiltering                      = 2; // 0 = Nearest, 1 = Bilinear, 2 = Trilinear
 bool         configShowFPS                        = false;
 bool         configShowPing                       = false;
+bool         configEnhancedHudHidden              = false;
+unsigned int configEnhancedHudScale               = 3; // 0=75%, 1=85%, 2=95%, 3=100%
+unsigned int configEnhancedRetroFilter             = 0; // 0=off, 1=CRT, 2=VHS
 bool         configTabShowNumericPing       = true;
 bool         configTabShowPlayerCount       = true;
 bool         configTabShowConnectionState   = true;
@@ -283,6 +286,9 @@ static const struct ConfigOption options[] = {
     {.name = "texture_filtering",              .type = CONFIG_TYPE_UINT, .uintValue = &configFiltering},
     {.name = "show_fps",                       .type = CONFIG_TYPE_BOOL, .boolValue = &configShowFPS},
     {.name = "show_ping",                      .type = CONFIG_TYPE_BOOL, .boolValue = &configShowPing},
+    {.name = "enhanced_hide_hud",               .type = CONFIG_TYPE_BOOL, .boolValue = &configEnhancedHudHidden},
+    {.name = "enhanced_hud_scale",              .type = CONFIG_TYPE_UINT, .uintValue = &configEnhancedHudScale},
+    {.name = "enhanced_retro_filter",           .type = CONFIG_TYPE_UINT, .uintValue = &configEnhancedRetroFilter},
     {.name = "tab_show_numeric_ping",         .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowNumericPing},
     {.name = "tab_show_player_count",         .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowPlayerCount},
     {.name = "tab_show_connection_state",     .type = CONFIG_TYPE_BOOL, .boolValue = &configTabShowConnectionState},
@@ -885,6 +891,8 @@ NEXT_OPTION:
     if (configTabPlayerTextB > 255) { configTabPlayerTextB = 255; }
 
     if (configDjuiScale >= 5) { configDjuiScale = 0; }
+    if (configEnhancedHudScale > 3) { configEnhancedHudScale = 3; }
+    if (configEnhancedRetroFilter > 2) { configEnhancedRetroFilter = 0; }
 
     if (gCLIOpts.fullscreen == 1) {
         configWindow.fullscreen = true;
