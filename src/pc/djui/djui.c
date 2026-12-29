@@ -286,22 +286,35 @@ void djui_render(void) {
         djui_base_render(&sDjuiRootBehind->base);
     }
 
-    // To maintain consistency with other hooks, HOOK_ON_HUD_RENDER must run at 30 fps
-    // During interpolated frames, copy the generated display list without running the hook again
-    if (!sDjuiRendered60fps) {
-        Gfx *hookHudRenderStart = gDisplayListHead;
-        smlua_call_event_hooks(HOOK_ON_HUD_RENDER, djui_reset_hud_params);
-        size_t gfxSize = sizeof(Gfx) * (gDisplayListHead - hookHudRenderStart);
-        if (gfxSize > 0) {
-            if (gfxSize > sHookHudRenderGfxSize) {
-                sHookHudRenderGfx = realloc(sHookHudRenderGfx, gfxSize);
+    // Keep Lua HUD hooks synchronized with the native HUD visibility setting.
+    if (!configEnhancedHudHidden) {
+        // To maintain consistency with other hooks, HOOK_ON_HUD_RENDER must run at 30 fps.
+        // During interpolated frames, copy the generated display list without running the hook again.
+        if (!sDjuiRendered60fps) {
+            Gfx *hookHudRenderStart = gDisplayListHead;
+            smlua_call_event_hooks(HOOK_ON_HUD_RENDER, djui_reset_hud_params);
+            size_t gfxSize = sizeof(Gfx) * (gDisplayListHead - hookHudRenderStart);
+            if (gfxSize > 0) {
+                if (gfxSize > sHookHudRenderGfxSize) {
+                    Gfx* resized = realloc(sHookHudRenderGfx, gfxSize);
+                    if (resized != NULL) {
+                        sHookHudRenderGfx = resized;
+                        sHookHudRenderGfxSize = gfxSize;
+                    }
+                }
+                if (gfxSize <= sHookHudRenderGfxSize) {
+                    memcpy(sHookHudRenderGfx, hookHudRenderStart, gfxSize);
+                    sHookHudRenderGfxSize = gfxSize;
+                }
+            } else {
+                sHookHudRenderGfxSize = 0;
             }
-            memcpy(sHookHudRenderGfx, hookHudRenderStart, gfxSize);
+        } else if (sHookHudRenderGfx != NULL && sHookHudRenderGfxSize > 0) {
+            memcpy(gDisplayListHead, sHookHudRenderGfx, sHookHudRenderGfxSize);
+            gDisplayListHead += sHookHudRenderGfxSize / sizeof(Gfx);
         }
-        sHookHudRenderGfxSize = gfxSize;
-    } else if (sHookHudRenderGfx != NULL && sHookHudRenderGfxSize > 0) {
-        memcpy(gDisplayListHead, sHookHudRenderGfx, sHookHudRenderGfxSize);
-        gDisplayListHead += sHookHudRenderGfxSize / sizeof(Gfx);
+    } else {
+        sHookHudRenderGfxSize = 0;
     }
 
     djui_panel_update();
