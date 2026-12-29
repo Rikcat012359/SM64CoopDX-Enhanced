@@ -60,8 +60,8 @@ static void djui_panel_chat_history_update(void) {
         if (!djui_panel_chat_history_contains(message, query)) { continue; }
         matches++;
 
-        if (shown < 6 && used < sizeof(output) - 1) {
-            int written = snprintf(output + used, sizeof(output) - used, "- %.110s\n", message);
+        if (shown < 5 && used < sizeof(output) - 1) {
+            int written = snprintf(output + used, sizeof(output) - used, "- %.32s\n", message);
             if (written > 0) {
                 size_t remaining = sizeof(output) - used;
                 used += ((size_t)written >= remaining) ? remaining - 1 : (size_t)written;
@@ -77,7 +77,7 @@ static void djui_panel_chat_history_update(void) {
     }
 
     char info[128];
-    snprintf(info, sizeof(info), "%u resultado(s) de %u mensagens. Exibindo até 6 recentes.", matches, count);
+    snprintf(info, sizeof(info), "%u resultado(s) de %u mensagens. Exibindo até 5 recentes.", matches, count);
     djui_text_set_text(sEnhancedHistoryInfo, info);
     djui_text_set_text(sEnhancedHistoryResults, output);
 }
@@ -93,19 +93,22 @@ static void djui_panel_chat_history_clear(UNUSED struct DjuiBase* caller) {
 
 static void djui_panel_chat_history_create(struct DjuiBase* caller) {
     struct DjuiThreePanel* panel = djui_panel_menu_create_coopdx("Histórico do Chat", false);
+    djui_base_set_size_type(&panel->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+    djui_base_set_size(&panel->base, 0.94f, 1.0f);
+    djui_base_set_alignment(&panel->base, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
-    djui_flow_layout_set_margin((struct DjuiFlowLayout*)body, 8);
+    djui_flow_layout_set_margin((struct DjuiFlowLayout*)body, 4);
 
     sEnhancedHistorySearch = djui_searchbox_create(body, djui_panel_chat_history_search_changed);
 
     sEnhancedHistoryInfo = djui_text_create(body, "");
     djui_base_set_size_type(&sEnhancedHistoryInfo->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
-    djui_base_set_size(&sEnhancedHistoryInfo->base, 1.0f, 24);
+    djui_base_set_size(&sEnhancedHistoryInfo->base, 1.0f, 18);
     djui_base_set_color(&sEnhancedHistoryInfo->base, 235, 235, 235, 255);
 
     sEnhancedHistoryResults = djui_text_create(body, "");
     djui_base_set_size_type(&sEnhancedHistoryResults->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
-    djui_base_set_size(&sEnhancedHistoryResults->base, 1.0f, 144);
+    djui_base_set_size(&sEnhancedHistoryResults->base, 1.0f, 82);
     djui_base_set_color(&sEnhancedHistoryResults->base, 255, 255, 255, 255);
     djui_text_set_alignment(sEnhancedHistoryResults, DJUI_HALIGN_LEFT, DJUI_VALIGN_TOP);
 
@@ -119,8 +122,11 @@ static void djui_panel_chat_history_create(struct DjuiBase* caller) {
 static void djui_panel_personalization_create(struct DjuiBase* caller) {
     djui_themes_init();
     struct DjuiThreePanel* panel = djui_panel_menu_create_coopdx("Personalização", false);
+    djui_base_set_size_type(&panel->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+    djui_base_set_size(&panel->base, 0.94f, 1.0f);
+    djui_base_set_alignment(&panel->base, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
-    djui_flow_layout_set_margin((struct DjuiFlowLayout*)body, 8);
+    djui_flow_layout_set_margin((struct DjuiFlowLayout*)body, 4);
 
     djui_checkbox_create(body, "Ocultar HUD (F6)", &configEnhancedHudHidden, djui_panel_personalization_save);
 
@@ -149,7 +155,11 @@ static void djui_panel_enchanted_on_destroy(UNUSED struct DjuiBase* base) {
 void djui_panel_enchanted_create(struct DjuiBase* caller) {
     djui_theme_set_override(DJUI_THEME_GALAXY);
     struct DjuiThreePanel* panel = djui_panel_menu_create_coopdx(DLANG(OPTIONS, ENCHANTED), false);
+    djui_base_set_size_type(&panel->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+    djui_base_set_size(&panel->base, 0.94f, 1.0f);
+    djui_base_set_alignment(&panel->base, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
     struct DjuiBase* body = djui_three_panel_get_body(panel);
+    djui_flow_layout_set_margin((struct DjuiFlowLayout*)body, 8);
     djui_button_create(body, "Fmods", DJUI_BUTTON_STYLE_NORMAL, djui_panel_fmods_create);
     djui_button_create(body, "TAB", DJUI_BUTTON_STYLE_NORMAL, djui_panel_tab_settings_create);
     djui_button_create(body, "CoopResenha", DJUI_BUTTON_STYLE_NORMAL, djui_panel_coopresenha_create);
