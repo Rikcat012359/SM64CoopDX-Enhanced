@@ -20,8 +20,12 @@
 #include "pc/lua/smlua.h"
 #include "pc/utils/misc.h"
 #include "pc/djui/djui_popup.h"
+#include "sm64.h"
+#include "game/characters.h"
+#include "mario_geo_switch_case_ids.h"
 
 extern ALIGNED8 const u8 texture_hud_char_mario_head[];
+extern struct MarioState gMarioStates[MAX_PLAYERS];
 
 extern ALIGNED8 const Texture texture_ping_empty[];
 extern ALIGNED8 const Texture texture_ping_one[];
@@ -249,99 +253,638 @@ static void playerlist_copy_name(struct DjuiBase* caller) {
     }
 }
 
-static struct TextureInfo sCharacterSelectIcons[MAX_PLAYERS];
-static char sCharacterSelectIconStrings[MAX_PLAYERS][16];
-static bool sCharacterSelectIconIsString[MAX_PLAYERS] = { false };
-static bool sCharacterSelectIconValid[MAX_PLAYERS] = { false };
-static bool sCharacterSelectIconQueried[MAX_PLAYERS] = { false };
-static struct NetworkPlayer* sCharacterSelectIconPlayers[MAX_PLAYERS] = { NULL };
-static u8 sCharacterSelectIconModels[MAX_PLAYERS] = { 0 };
-static u8 sCharacterSelectIconOverrideModels[MAX_PLAYERS] = { 0 };
-static f32 sCharacterSelectIconRefreshAt[MAX_PLAYERS] = { 0 };
 
-static bool playerlist_get_character_select_icon(u8 row, struct NetworkPlayer* np, struct TextureInfo* output, const char** stringOutput) {
-    f32 now = clock_elapsed();
-    bool shouldRefresh = !sCharacterSelectIconQueried[row] ||
-                         sCharacterSelectIconPlayers[row] != np ||
-                         sCharacterSelectIconModels[row] != np->modelIndex ||
-                         sCharacterSelectIconOverrideModels[row] != np->overrideModelIndex ||
-                         now >= sCharacterSelectIconRefreshAt[row];
+#define PLAYERLIST_HEAD_ORDER_MAX 16
+#define PLAYERLIST_HEAD_FEATURE (-1)
+#define PLAYERLIST_HEAD_NONE (-2)
+#define PLAYERLIST_HEAD_ATLAS_WIDTH 128
+#define PLAYERLIST_HEAD_ATLAS_HEIGHT 16
+#define PLAYERLIST_HEAD_TILE_SIZE 16
+#define PLAYERLIST_HEAD_COLOR_TOLERANCE 160
 
-    if (shouldRefresh) {
-        sCharacterSelectIconQueried[row] = true;
-        sCharacterSelectIconPlayers[row] = np;
-        sCharacterSelectIconModels[row] = np->modelIndex;
-        sCharacterSelectIconOverrideModels[row] = np->overrideModelIndex;
-        sCharacterSelectIconRefreshAt[row] = now + 1.0f;
-        sCharacterSelectIconValid[row] = false;
-        sCharacterSelectIconIsString[row] = false;
-        sCharacterSelectIconStrings[row][0] = '\\0';
+struct PlayerlistHeadIconData {
+    struct TextureInfo atlas;
+    struct TextureInfo fallbackTexture;
+    s16 order[PLAYERLIST_HEAD_ORDER_MAX];
+    s16 orderCapless[PLAYERLIST_HEAD_ORDER_MAX];
+    u8 orderCount;
+    u8 orderCaplessCount;
+    u16 headWidth;
+    u16 headHeight;
+    s16 metalSheetX;
+    s16 metalCaplessSheetX;
+    bool layered;
+    bool fallbackTextureValid;
+    bool fallbackStringValid;
+    char fallbackString[16];
+    struct DjuiColor fallbackColor;
+    bool queried;
+    struct NetworkPlayer* player;
+    u8 modelIndex;
+    u8 overrideModelIndex;
+    f32 refreshAt;
+};
 
-        lua_State* L = gLuaState;
-        if (L != NULL) {
-            int stackTop = lua_gettop(L);
-            lua_getglobal(L, "charSelect");
-            if (lua_istable(L, -1)) {
-                lua_getfield(L, -1, "character_get_life_icon");
-                if (lua_isfunction(L, -1)) {
-                    lua_pushinteger(L, np->localIndex);
-                    if (lua_pcall(L, 1, 1, 0) == LUA_OK) {
-                        if (lua_isuserdata(L, -1) || lua_istable(L, -1)) {
-                            struct TextureInfo* icon = smlua_to_texture_info(L, -1);
-                            if (icon != NULL && icon->texture != NULL &&
-                                icon->width > 0 && icon->height > 0) {
-                                sCharacterSelectIcons[row] = *icon;
-                                sCharacterSelectIconValid[row] = true;
-                            }
-                        } else if (lua_type(L, -1) == LUA_TSTRING) {
-                            const char* iconString = lua_tostring(L, -1);
-                            if (iconString != NULL && iconString[0] != '\\0') {
-                                snprintf(sCharacterSelectIconStrings[row],
-                                         sizeof(sCharacterSelectIconStrings[row]), "%s", iconString);
-                                sCharacterSelectIconIsString[row] = true;
-                            }
-                        }
-                    }
-                }
-            }
-            lua_settop(L, stackTop);
+static struct PlayerlistHeadIconData sHeadIcons[MAX_PLAYERS];
+static ALIGNED8 Texture sDefaultHeadAtlases[CT_MAX][PLAYERLIST_HEAD_ATLAS_WIDTH * PLAYERLIST_HEAD_ATLAS_HEIGHT * 2];
+static struct TextureInfo sDefaultHeadAtlasInfo[CT_MAX];
+static bool sDefaultHeadAtlasReady[CT_MAX] = { false };
+static struct TextureInfo sWingHudTexture;
+static f32 sWingHudRetryAt = 0.0f;
+
+static const struct PlayerPalette* playerlist_get_default_head_palette(u8 characterType) {
+    if (characterType >= CT_MAX) { return NULL; }
+    for (u16 i = 0; i < gPresetPaletteCount; i++) {
+        if (strcmp(gPresetPalettes[i].name, gCharacters[characterType].name) == 0) {
+            return &gPresetPalettes[i].palette;
+        }
+    }
+    return characterType == CT_MARIO ? &DEFAULT_MARIO_PALETTE : NULL;
+}
+
+static u16 playerlist_read_rgba16_pixel(const Texture* texture, u32 width, u32 x, u32 y) {
+    const u8* bytes = (const u8*)texture;
+    size_t offset = ((size_t)y * width + x) * 2;
+    return (u16)(((u16)bytes[offset] << 8) | bytes[offset + 1]);
+}
+
+static void playerlist_write_head_atlas_pixel(Texture* atlas, u32 tile, u32 x, u32 y, u16 pixel) {
+    size_t pixelIndex = (size_t)y * PLAYERLIST_HEAD_ATLAS_WIDTH + tile * PLAYERLIST_HEAD_TILE_SIZE + x;
+    size_t offset = pixelIndex * 2;
+    atlas[offset] = (u8)(pixel >> 8);
+    atlas[offset + 1] = (u8)(pixel & 0xFF);
+}
+
+static u16 playerlist_head_grayscale_pixel(u16 pixel) {
+    u32 red = (pixel >> 11) & 0x1F;
+    u32 green = (pixel >> 6) & 0x1F;
+    u32 blue = (pixel >> 1) & 0x1F;
+    u32 gray = (red * 3 + green * 6 + blue) / 10;
+    return (u16)((gray << 11) | (gray << 6) | (gray << 1) | (pixel & 1));
+}
+
+static s16 playerlist_match_head_palette_part(u16 pixel, const struct PlayerPalette* palette, bool toad) {
+    if ((pixel & 1) == 0 || palette == NULL) { return PLAYERLIST_HEAD_FEATURE; }
+
+    s32 red = (pixel >> 11) & 0x1F;
+    s32 green = (pixel >> 6) & 0x1F;
+    s32 blue = (pixel >> 1) & 0x1F;
+    const enum PlayerPart parts[] = { SKIN, HAIR, CAP, GLOVES };
+    s32 bestDistance = INT_MAX;
+    s16 bestPart = PLAYERLIST_HEAD_FEATURE;
+
+    for (u32 i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+        enum PlayerPart part = parts[i];
+        if (part == GLOVES && !toad) { continue; }
+        s32 targetRed = palette->parts[part][0] >> 3;
+        s32 targetGreen = palette->parts[part][1] >> 3;
+        s32 targetBlue = palette->parts[part][2] >> 3;
+        s32 dr = red - targetRed;
+        s32 dg = green - targetGreen;
+        s32 db = blue - targetBlue;
+        s32 distance = dr * dr + dg * dg + db * db;
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestPart = (s16)part;
         }
     }
 
-    if (sCharacterSelectIconIsString[row]) {
-        *stringOutput = sCharacterSelectIconStrings[row];
+    return bestDistance <= PLAYERLIST_HEAD_COLOR_TOLERANCE ? bestPart : PLAYERLIST_HEAD_FEATURE;
+}
+
+static bool playerlist_build_default_head_atlas(u8 characterType) {
+    if (characterType >= CT_MAX) { return false; }
+    if (sDefaultHeadAtlasReady[characterType]) { return true; }
+
+    const struct TextureInfo* source = &gCharacters[characterType].hudHeadTexture;
+    const struct PlayerPalette* palette = playerlist_get_default_head_palette(characterType);
+    if (source->texture == NULL || source->width != PLAYERLIST_HEAD_TILE_SIZE ||
+        source->height != PLAYERLIST_HEAD_TILE_SIZE || source->format != G_IM_FMT_RGBA ||
+        source->size != G_IM_SIZ_16b || palette == NULL) {
+        return false;
+    }
+
+    Texture* atlas = sDefaultHeadAtlases[characterType];
+    memset(atlas, 0, PLAYERLIST_HEAD_ATLAS_WIDTH * PLAYERLIST_HEAD_ATLAS_HEIGHT * 2);
+
+    bool isToad = characterType == CT_TOAD;
+    for (u32 y = 0; y < PLAYERLIST_HEAD_TILE_SIZE; y++) {
+        for (u32 x = 0; x < PLAYERLIST_HEAD_TILE_SIZE; x++) {
+            u16 sourcePixel = playerlist_read_rgba16_pixel(source->texture, source->width, x, y);
+            if ((sourcePixel & 1) == 0) { continue; }
+
+            s16 part = playerlist_match_head_palette_part(sourcePixel, palette, isToad);
+            u16 shadedPixel = playerlist_head_grayscale_pixel(sourcePixel);
+
+            if (part == SKIN) {
+                playerlist_write_head_atlas_pixel(atlas, 0, x, y, shadedPixel);
+            } else if (part == HAIR) {
+                playerlist_write_head_atlas_pixel(atlas, 1, x, y, shadedPixel);
+                playerlist_write_head_atlas_pixel(atlas, 6, x, y, shadedPixel);
+            } else if (part == CAP) {
+                playerlist_write_head_atlas_pixel(atlas, 2, x, y, shadedPixel);
+            } else if (part == GLOVES) {
+                playerlist_write_head_atlas_pixel(atlas, 1, x, y, shadedPixel);
+            } else {
+                playerlist_write_head_atlas_pixel(atlas, 3, x, y, sourcePixel);
+            }
+
+            playerlist_write_head_atlas_pixel(atlas, 5, x, y, shadedPixel);
+            if (part != CAP) {
+                playerlist_write_head_atlas_pixel(atlas, 7, x, y, shadedPixel);
+            }
+        }
+    }
+
+    sDefaultHeadAtlasInfo[characterType].texture = atlas;
+    sDefaultHeadAtlasInfo[characterType].width = PLAYERLIST_HEAD_ATLAS_WIDTH;
+    sDefaultHeadAtlasInfo[characterType].height = PLAYERLIST_HEAD_ATLAS_HEIGHT;
+    sDefaultHeadAtlasInfo[characterType].format = G_IM_FMT_RGBA;
+    sDefaultHeadAtlasInfo[characterType].size = G_IM_SIZ_16b;
+    sDefaultHeadAtlasInfo[characterType].name = "enhanced_generated_head_layers";
+    sDefaultHeadAtlasReady[characterType] = true;
+    return true;
+}
+
+static void playerlist_set_default_head_data(struct PlayerlistHeadIconData* data, u8 characterType) {
+    memset(data, 0, sizeof(*data));
+    data->atlas = sDefaultHeadAtlasInfo[characterType];
+    data->headWidth = PLAYERLIST_HEAD_TILE_SIZE;
+    data->headHeight = PLAYERLIST_HEAD_TILE_SIZE;
+    data->orderCount = 6;
+    data->metalSheetX = 5;
+    data->metalCaplessSheetX = 7;
+
+    if (characterType == CT_TOAD) {
+        const s16 order[6] = { SKIN, GLOVES, CAP, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_NONE, PLAYERLIST_HEAD_NONE };
+        const s16 capless[6] = { SKIN, PLAYERLIST_HEAD_NONE, PLAYERLIST_HEAD_NONE, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_NONE, HAIR };
+        memcpy(data->order, order, sizeof(order));
+        memcpy(data->orderCapless, capless, sizeof(capless));
+    } else {
+        const s16 order[6] = { SKIN, HAIR, CAP, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_NONE };
+        const s16 capless[6] = { SKIN, HAIR, PLAYERLIST_HEAD_NONE, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_NONE, HAIR };
+        memcpy(data->order, order, sizeof(order));
+        memcpy(data->orderCapless, capless, sizeof(capless));
+    }
+    data->orderCaplessCount = 6;
+    data->layered = true;
+}
+
+static u8 playerlist_read_lua_order(lua_State* L, int tableIndex, const char* field, s16* output) {
+    u8 count = 0;
+    lua_getfield(L, tableIndex, field);
+    if (lua_istable(L, -1)) {
+        for (int i = 1; i <= PLAYERLIST_HEAD_ORDER_MAX; i++) {
+            lua_rawgeti(L, -1, i);
+            if (lua_isnil(L, -1)) {
+                lua_pop(L, 1);
+                break;
+            }
+            if (lua_isnumber(L, -1)) {
+                output[count++] = (s16)lua_tointeger(L, -1);
+            }
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+    return count;
+}
+
+static s32 playerlist_read_lua_integer_field(lua_State* L, int tableIndex, const char* field, s32 fallback) {
+    lua_getfield(L, tableIndex, field);
+    s32 value = lua_isnumber(L, -1) ? (s32)lua_tointeger(L, -1) : fallback;
+    lua_pop(L, 1);
+    return value;
+}
+
+static bool playerlist_lua_call_local_index(lua_State* L, int charSelectIndex, const char* method, u8 localIndex, s32* output) {
+    lua_getfield(L, charSelectIndex, method);
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 1);
+        return false;
+    }
+    lua_pushinteger(L, localIndex);
+    if (lua_pcall(L, 1, 1, 0) != LUA_OK) {
+        lua_pop(L, 1);
+        return false;
+    }
+    bool valid = lua_isnumber(L, -1);
+    if (valid) { *output = (s32)lua_tointeger(L, -1); }
+    lua_pop(L, 1);
+    return valid;
+}
+
+static bool playerlist_lua_get_charselect_context(lua_State* L, u8 localIndex, int* charSelectIndex,
+                                                   int* fullTableIndex, s32* characterNumber, s32* costume) {
+    lua_getglobal(L, "charSelect");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return false;
+    }
+
+    *charSelectIndex = lua_gettop(L);
+    *characterNumber = 0;
+    *costume = 1;
+    playerlist_lua_call_local_index(L, *charSelectIndex, "character_get_current_number", localIndex, characterNumber);
+    playerlist_lua_call_local_index(L, *charSelectIndex, "character_get_current_costume", localIndex, costume);
+
+    *fullTableIndex = 0;
+    lua_getfield(L, *charSelectIndex, "character_get_full_table");
+    if (lua_isfunction(L, -1)) {
+        if (lua_pcall(L, 0, 1, 0) == LUA_OK) {
+            if (lua_istable(L, -1)) { *fullTableIndex = lua_gettop(L); }
+            else { lua_pop(L, 1); }
+        } else {
+            lua_pop(L, 1);
+        }
+    } else {
+        lua_pop(L, 1);
+    }
+    return true;
+}
+
+static bool playerlist_lua_read_registered_head(lua_State* L, int fullTableIndex, s32 characterNumber,
+                                                 s32 costume, struct PlayerlistHeadIconData* output) {
+    lua_getglobal(L, "csColorData");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return false;
+    }
+    int colorDataIndex = lua_gettop(L);
+    int candidateIndex = 0;
+
+    lua_rawgeti(L, colorDataIndex, characterNumber);
+    if (lua_istable(L, -1)) {
+        int characterEntryIndex = lua_gettop(L);
+        lua_rawgeti(L, characterEntryIndex, 1);
+        bool hasCostumeTable = lua_istable(L, -1);
+        lua_pop(L, 1);
+        if (hasCostumeTable) {
+            lua_rawgeti(L, characterEntryIndex, costume);
+            if (!lua_istable(L, -1)) {
+                lua_pop(L, 1);
+                lua_rawgeti(L, characterEntryIndex, 1);
+            }
+            if (lua_istable(L, -1)) { candidateIndex = lua_gettop(L); }
+        } else {
+            candidateIndex = characterEntryIndex;
+        }
+    } else {
+        lua_pop(L, 1);
+        if (fullTableIndex > 0) {
+            lua_rawgeti(L, fullTableIndex, characterNumber);
+            if (lua_istable(L, -1)) {
+                int characterTableIndex = lua_gettop(L);
+                lua_getfield(L, characterTableIndex, "nickname");
+                const char* key = lua_isstring(L, -1) ? lua_tostring(L, -1) : NULL;
+                if (key == NULL || key[0] == '\0') {
+                    lua_pop(L, 1);
+                    lua_getfield(L, characterTableIndex, "saveName");
+                    key = lua_isstring(L, -1) ? lua_tostring(L, -1) : NULL;
+                }
+                if (key != NULL && key[0] != '\0') {
+                    lua_getfield(L, colorDataIndex, key);
+                    if (lua_istable(L, -1)) { candidateIndex = lua_gettop(L); }
+                }
+            }
+        }
+    }
+
+    bool valid = false;
+    if (candidateIndex > 0 && lua_istable(L, candidateIndex)) {
+        lua_getfield(L, candidateIndex, "tex");
+        if (lua_isuserdata(L, -1) || lua_istable(L, -1)) {
+            struct TextureInfo* texture = smlua_to_texture_info(L, -1);
+            if (texture != NULL && texture->texture != NULL && texture->width > 0 && texture->height > 0) {
+                output->atlas = *texture;
+                output->headWidth = (u16)playerlist_read_lua_integer_field(L, candidateIndex, "headWidth", PLAYERLIST_HEAD_TILE_SIZE);
+                output->headHeight = (u16)playerlist_read_lua_integer_field(L, candidateIndex, "headHeight", PLAYERLIST_HEAD_TILE_SIZE);
+                output->orderCount = playerlist_read_lua_order(L, candidateIndex, "order", output->order);
+                output->orderCaplessCount = playerlist_read_lua_order(L, candidateIndex, "order_capless", output->orderCapless);
+                if (output->orderCount == 0) {
+                    const s16 defaultOrder[6] = { SKIN, HAIR, CAP, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_NONE };
+                    memcpy(output->order, defaultOrder, sizeof(defaultOrder));
+                    output->orderCount = 6;
+                }
+                output->metalSheetX = (s16)playerlist_read_lua_integer_field(L, candidateIndex, "metal_sheet_x", output->orderCount);
+                output->metalCaplessSheetX = (s16)playerlist_read_lua_integer_field(L, candidateIndex, "metal_capless_sheet_x", output->orderCount + 1);
+                valid = output->headWidth > 0 && output->headHeight > 0 &&
+                        output->atlas.width >= output->headWidth &&
+                        output->atlas.height >= output->headHeight &&
+                        output->orderCount > 0;
+                if (valid) { output->layered = true; }
+            }
+        }
+        lua_pop(L, 1);
+    }
+
+    lua_pop(L, 1); // csColorData
+    return valid;
+}
+
+static bool playerlist_lua_character_is_vanilla(lua_State* L, int charSelectIndex, s32 characterNumber, s32 costume) {
+    lua_getfield(L, charSelectIndex, "character_is_vanilla");
+    if (lua_isfunction(L, -1)) {
+        lua_pushinteger(L, characterNumber);
+        if (lua_pcall(L, 1, 1, 0) == LUA_OK) {
+            bool vanilla = lua_toboolean(L, -1) && costume == 1;
+            lua_pop(L, 1);
+            return vanilla;
+        }
+        lua_pop(L, 1);
+        return false;
+    }
+    lua_pop(L, 1);
+    return characterNumber == 1 && costume == 1;
+}
+
+static struct DjuiColor playerlist_lua_get_character_color(lua_State* L, int fullTableIndex,
+                                                            s32 characterNumber, struct NetworkPlayer* np) {
+    struct DjuiColor color = { 255, 255, 255, 255 };
+    if (fullTableIndex > 0) {
+        lua_rawgeti(L, fullTableIndex, characterNumber);
+        if (lua_istable(L, -1)) {
+            lua_getfield(L, -1, "color");
+            if (lua_istable(L, -1)) {
+                lua_getfield(L, -1, "r");
+                if (lua_isnumber(L, -1)) { color.r = (u8)lua_tointeger(L, -1); }
+                lua_pop(L, 1);
+                lua_getfield(L, -1, "g");
+                if (lua_isnumber(L, -1)) { color.g = (u8)lua_tointeger(L, -1); }
+                lua_pop(L, 1);
+                lua_getfield(L, -1, "b");
+                if (lua_isnumber(L, -1)) { color.b = (u8)lua_tointeger(L, -1); }
+                lua_pop(L, 1);
+            }
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1);
+    }
+    if (color.r == 255 && color.g == 255 && color.b == 255) {
+        color.r = np->overridePalette.parts[SHIRT][0];
+        color.g = np->overridePalette.parts[SHIRT][1];
+        color.b = np->overridePalette.parts[SHIRT][2];
+    }
+    return color;
+}
+
+static bool playerlist_lua_get_life_icon(lua_State* L, int charSelectIndex, int fullTableIndex,
+                                         s32 characterNumber, u8 localIndex,
+                                         struct NetworkPlayer* np, struct PlayerlistHeadIconData* output) {
+    lua_getfield(L, charSelectIndex, "character_get_life_icon");
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 1);
+        return false;
+    }
+
+    lua_pushinteger(L, localIndex);
+    if (lua_pcall(L, 1, 1, 0) != LUA_OK) {
+        lua_pop(L, 1);
+        return false;
+    }
+
+    bool found = false;
+    if (lua_isuserdata(L, -1) || lua_istable(L, -1)) {
+        struct TextureInfo* icon = smlua_to_texture_info(L, -1);
+        if (icon != NULL && icon->texture != NULL && icon->width > 0 && icon->height > 0) {
+            output->fallbackTexture = *icon;
+            output->fallbackTextureValid = true;
+            found = true;
+        }
+    } else if (lua_type(L, -1) == LUA_TSTRING) {
+        const char* iconString = lua_tostring(L, -1);
+        if (iconString != NULL && iconString[0] != '\0') {
+            snprintf(output->fallbackString, sizeof(output->fallbackString), "%s", iconString);
+            output->fallbackStringValid = true;
+            output->fallbackColor = playerlist_lua_get_character_color(L, fullTableIndex, characterNumber, np);
+            found = true;
+        }
+    }
+    lua_pop(L, 1);
+    return found;
+}
+
+static bool playerlist_try_charselect_head(struct NetworkPlayer* np, struct PlayerlistHeadIconData* output,
+                                            bool* hasCharSelect, bool* isNonVanilla) {
+    lua_State* L = gLuaState;
+    *hasCharSelect = false;
+    *isNonVanilla = false;
+    if (L == NULL) { return false; }
+
+    int stackTop = lua_gettop(L);
+    int charSelectIndex = 0;
+    int fullTableIndex = 0;
+    s32 characterNumber = 0;
+    s32 costume = 1;
+    if (!playerlist_lua_get_charselect_context(L, np->localIndex, &charSelectIndex,
+                                                &fullTableIndex, &characterNumber, &costume)) {
+        lua_settop(L, stackTop);
+        return false;
+    }
+
+    *hasCharSelect = true;
+    bool registered = playerlist_lua_read_registered_head(L, fullTableIndex, characterNumber, costume, output);
+    if (registered) {
+        lua_settop(L, stackTop);
         return true;
     }
-    if (!sCharacterSelectIconValid[row]) { return false; }
-    *output = sCharacterSelectIcons[row];
-    *stringOutput = NULL;
+
+    bool vanilla = playerlist_lua_character_is_vanilla(L, charSelectIndex, characterNumber, costume);
+    *isNonVanilla = !vanilla;
+    bool fallback = false;
+    if (!vanilla) {
+        fallback = playerlist_lua_get_life_icon(L, charSelectIndex, fullTableIndex,
+                                                characterNumber, np->localIndex, np, output);
+        if (!fallback) {
+            snprintf(output->fallbackString, sizeof(output->fallbackString), "?");
+            output->fallbackStringValid = true;
+            output->fallbackColor = (struct DjuiColor){ 255, 255, 255, 255 };
+            fallback = true;
+        }
+    }
+    lua_settop(L, stackTop);
+    return fallback;
+}
+
+static const struct TextureInfo* playerlist_get_wing_hud_texture(void) {
+    f32 now = clock_elapsed();
+    if (sWingHudTexture.texture != NULL) { return &sWingHudTexture; }
+    if (now < sWingHudRetryAt || gLuaState == NULL) { return NULL; }
+    sWingHudRetryAt = now + 5.0f;
+
+    lua_State* L = gLuaState;
+    int stackTop = lua_gettop(L);
+    lua_getglobal(L, "get_texture_info");
+    if (lua_isfunction(L, -1)) {
+        lua_pushstring(L, "hud_wing");
+        if (lua_pcall(L, 1, 1, 0) == LUA_OK) {
+            if (lua_isuserdata(L, -1) || lua_istable(L, -1)) {
+                struct TextureInfo* texture = smlua_to_texture_info(L, -1);
+                if (texture != NULL && texture->texture != NULL && texture->width > 0 && texture->height > 0) {
+                    sWingHudTexture = *texture;
+                }
+            }
+        }
+    }
+    lua_settop(L, stackTop);
+    return sWingHudTexture.texture != NULL ? &sWingHudTexture : NULL;
+}
+
+static void playerlist_set_head_tint(struct NetworkPlayer* np, s16 part, u8 alpha) {
+    u8 red = 255, green = 255, blue = 255;
+    if (part >= 0 && part < PLAYER_PART_MAX) {
+        red = network_player_get_override_palette_color_channel(np, (enum PlayerPart)part, 0);
+        green = network_player_get_override_palette_color_channel(np, (enum PlayerPart)part, 1);
+        blue = network_player_get_override_palette_color_channel(np, (enum PlayerPart)part, 2);
+    }
+    gDPSetEnvColor(gDisplayListHead++, red, green, blue, alpha);
+}
+
+static void playerlist_render_head_tile(const struct PlayerlistHeadIconData* data, s32 sheetX,
+                                         struct NetworkPlayer* np, s16 part, u8 alpha) {
+    playerlist_set_head_tint(np, part, alpha);
+    djui_gfx_render_texture_tile(data->atlas.texture, data->atlas.width, data->atlas.height,
+                                 data->atlas.format, data->atlas.size,
+                                 (u32)sheetX * data->headWidth, 0,
+                                 data->headWidth, data->headHeight, false);
+}
+
+static bool playerlist_head_icon_render(struct DjuiBase* base) {
+    struct DjuiImage* image = (struct DjuiImage*)base;
+    s64 rowIndex = base->tag;
+    if (rowIndex < 0 || rowIndex >= MAX_PLAYERS) { return true; }
+
+    struct PlayerlistHeadIconData* data = &sHeadIcons[rowIndex];
+    struct NetworkPlayer* np = data->player;
+    struct DjuiBaseRect* comp = &base->comp;
+
+    f32 translatedX = comp->x;
+    f32 translatedY = comp->y;
+    djui_gfx_position_translate(&translatedX, &translatedY);
+    create_dl_translation_matrix(DJUI_MTX_PUSH, translatedX, translatedY, 0);
+
+    f32 translatedWidth = comp->width;
+    f32 translatedHeight = comp->height;
+    djui_gfx_scale_translate(&translatedWidth, &translatedHeight);
+    create_dl_scale_matrix(DJUI_MTX_NOPUSH, translatedWidth, translatedHeight, 1.0f);
+
+    if (!djui_gfx_add_clipping(base)) {
+        if (data->layered && data->atlas.texture != NULL && np != NULL) {
+            struct MarioState* mario = np->localIndex < MAX_PLAYERS ? &gMarioStates[np->localIndex] : NULL;
+            struct MarioBodyState* body = mario != NULL ? mario->marioBodyState : NULL;
+            bool capless = body != NULL && body->capState == MARIO_HAS_DEFAULT_CAP_OFF;
+            bool metal = body != NULL && (body->modelState & MODEL_STATE_METAL) != 0;
+            u8 alpha = 255;
+            if (body != NULL && (body->modelState & MODEL_STATE_NOISE_ALPHA) != 0 &&
+                (np->localIndex == 0 || np->fadeOpacity >= 32)) {
+                alpha = 100;
+            }
+
+            u32 columns = data->headWidth > 0 ? data->atlas.width / data->headWidth : 0;
+            s32 metalSheetX = capless ? data->metalCaplessSheetX : data->metalSheetX;
+            s32 otherMetalSheetX = capless ? data->metalSheetX : data->metalCaplessSheetX;
+            if (metal && metalSheetX >= 0 && (u32)metalSheetX < columns) {
+                playerlist_render_head_tile(data, metalSheetX, np, METAL, alpha);
+            } else {
+                const s16* order = data->order;
+                u8 orderCount = data->orderCount;
+                if (capless && data->orderCaplessCount > 0) {
+                    order = data->orderCapless;
+                    orderCount = data->orderCaplessCount;
+                }
+
+                u8 orderIndex = 0;
+                for (u32 sheetX = 0; sheetX + 1 < columns; sheetX++) {
+                    if ((s32)sheetX == metalSheetX || (s32)sheetX == otherMetalSheetX) { continue; }
+                    if (orderIndex >= orderCount) { break; }
+                    s16 part = order[orderIndex++];
+                    if (part == PLAYERLIST_HEAD_NONE) { continue; }
+                    playerlist_render_head_tile(data, (s32)sheetX, np, part, alpha);
+                }
+            }
+
+            if (body != NULL && body->capState == MARIO_HAS_WING_CAP_ON) {
+                const struct TextureInfo* wing = playerlist_get_wing_hud_texture();
+                if (wing != NULL) {
+                    if (metal) {
+                        gDPSetEnvColor(gDisplayListHead++, 109, 170, 173, alpha);
+                    } else {
+                        gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, alpha);
+                    }
+                    djui_gfx_render_texture(wing->texture, wing->width, wing->height,
+                                            wing->format, wing->size, false);
+                }
+            }
+        } else {
+            const struct TextureInfo* info = &image->textureInfo;
+            if (info->texture != NULL && info->width > 0 && info->height > 0) {
+                gDPSetEnvColor(gDisplayListHead++, base->color.r, base->color.g, base->color.b, base->color.a);
+                djui_gfx_render_texture(info->texture, info->width, info->height,
+                                        info->format, info->size, false);
+            }
+        }
+    }
+
+    gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, 255);
+    gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
     return true;
 }
 
 static void playerlist_update_icon(u8 row, struct NetworkPlayer* np, u8 charIndex) {
-    struct TextureInfo iconInfo = gCharacters[charIndex].hudHeadTexture;
-    struct TextureInfo customIcon;
-    const char* iconString = NULL;
-    bool hasCustomIcon = playerlist_get_character_select_icon(row, np, &customIcon, &iconString);
+    struct PlayerlistHeadIconData* data = &sHeadIcons[row];
+    f32 now = clock_elapsed();
+    bool refresh = !data->queried || data->player != np ||
+                   data->modelIndex != np->modelIndex ||
+                   data->overrideModelIndex != np->overrideModelIndex ||
+                   now >= data->refreshAt;
 
-    if (hasCustomIcon && iconString != NULL) {
+    if (refresh) {
+        memset(data, 0, sizeof(*data));
+        data->queried = true;
+        data->player = np;
+        data->modelIndex = np->modelIndex;
+        data->overrideModelIndex = np->overrideModelIndex;
+        data->refreshAt = now + 1.0f;
+        data->fallbackColor = (struct DjuiColor){ 255, 255, 255, 255 };
+
+        bool hasCharSelect = false;
+        bool isNonVanilla = false;
+        bool hasCharSelectIcon = playerlist_try_charselect_head(np, data, &hasCharSelect, &isNonVanilla);
+        if (!data->layered && !data->fallbackTextureValid && !data->fallbackStringValid && !isNonVanilla) {
+            if (playerlist_build_default_head_atlas(charIndex)) {
+                playerlist_set_default_head_data(data, charIndex);
+                data->player = np;
+                data->modelIndex = np->modelIndex;
+                data->overrideModelIndex = np->overrideModelIndex;
+                data->queried = true;
+                data->refreshAt = now + 1.0f;
+            }
+        }
+
+        if (!data->layered && !data->fallbackTextureValid && !data->fallbackStringValid) {
+            data->fallbackTexture = gCharacters[charIndex].hudHeadTexture;
+            data->fallbackTextureValid = data->fallbackTexture.texture != NULL;
+        }
+
+        (void)hasCharSelectIcon;
+        (void)hasCharSelect;
+    }
+
+    if (data->fallbackStringValid) {
         djui_base_set_visible(&djuiHeadIconImages[row]->base, false);
         djui_base_set_visible(&djuiHeadIconTexts[row]->base, true);
-        djui_text_set_text(djuiHeadIconTexts[row], iconString);
+        djui_text_set_text(djuiHeadIconTexts[row], data->fallbackString);
         djui_text_set_font(djuiHeadIconTexts[row], gDjuiFonts[5]);
-
-        const u8* shirtColor = np->overridePalette.parts[SHIRT];
         djui_base_set_color(&djuiHeadIconTexts[row]->base,
-                            shirtColor[0], shirtColor[1], shirtColor[2], 255);
-        return;
+                            data->fallbackColor.r, data->fallbackColor.g,
+                            data->fallbackColor.b, data->fallbackColor.a);
+    } else {
+        djui_base_set_visible(&djuiHeadIconImages[row]->base, true);
+        djui_base_set_visible(&djuiHeadIconTexts[row]->base, false);
+        if (!data->layered && data->fallbackTextureValid) {
+            djuiHeadIconImages[row]->textureInfo = data->fallbackTexture;
+        }
     }
-
-    if (hasCustomIcon) {
-        iconInfo = customIcon;
-    }
-    djui_base_set_visible(&djuiHeadIconImages[row]->base, true);
-    djui_base_set_visible(&djuiHeadIconTexts[row]->base, false);
-    djuiHeadIconImages[row]->textureInfo = iconInfo;
 }
 
 static void playerlist_update_row(u8 i, struct NetworkPlayer* np) {
@@ -546,6 +1089,8 @@ void djui_panel_playerlist_create(UNUSED struct DjuiBase* caller) {
         f32 headSize = configTabStyle == 2 ? 40.0f : (configTabStyle == 1 ? 24.0f : 32.0f);
         djui_base_set_size(&headImage->base, headSize, headSize);
         djuiHeadIconImages[i] = headImage;
+        headImage->base.render = playerlist_head_icon_render;
+        headImage->base.tag = i;
 
         struct DjuiText* headText = djui_text_create(&row->base, "?");
         djui_base_set_size_type(&headText->base, DJUI_SVT_ABSOLUTE, DJUI_SVT_ABSOLUTE);
