@@ -286,6 +286,9 @@ static void gfx_sdl_handle_events(void) {
                 gfx_sdl_onscroll(event.wheel.preciseX, event.wheel.preciseY);
                 break;
             case SDL_WINDOWEVENT:
+                if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                    sEnhancedHudToggleHeld = false;
+                }
                 if (!IS_FULLSCREEN()) {
                     switch (event.window.event) {
                         case SDL_WINDOWEVENT_MOVED:
