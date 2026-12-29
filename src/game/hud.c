@@ -623,9 +623,19 @@ void render_hud(void) {
         create_dl_ortho_matrix();
 #endif
 
-        bool showHud = (!gDjuiInMainMenu && !gOverrideHideHud);
+        static const f32 enhancedHudScales[4] = { 0.75f, 0.85f, 0.95f, 1.0f };
+        bool enhancedHudScalePushed = false;
+        if (configEnhancedHudScale < 3) {
+            f32 hudScale = enhancedHudScales[configEnhancedHudScale];
+            create_dl_translation_matrix(MENU_MTX_PUSH, SCREEN_WIDTH * 0.5f, SCREEN_HEIGHT * 0.5f, 0);
+            create_dl_scale_matrix(MENU_MTX_NOPUSH, hudScale, hudScale, 1.0f);
+            create_dl_translation_matrix(MENU_MTX_NOPUSH, -SCREEN_WIDTH * 0.5f, -SCREEN_HEIGHT * 0.5f, 0);
+            enhancedHudScalePushed = true;
+        }
 
-        if (gCurrentArea != NULL && gCurrentArea->camera != NULL && gCurrentArea->camera->mode == CAMERA_MODE_INSIDE_CANNON) {
+        bool showHud = (!gDjuiInMainMenu && !gOverrideHideHud && !configEnhancedHudHidden);
+
+        if (!configEnhancedHudHidden && gCurrentArea != NULL && gCurrentArea->camera != NULL && gCurrentArea->camera->mode == CAMERA_MODE_INSIDE_CANNON) {
             render_hud_cannon_reticle();
         }
 
@@ -666,6 +676,10 @@ void render_hud(void) {
 
         if (hudDisplayFlags & HUD_DISPLAY_FLAG_TIMER && showHud) {
             render_hud_timer();
+        }
+
+        if (enhancedHudScalePushed) {
+            gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
         }
     }
 }
