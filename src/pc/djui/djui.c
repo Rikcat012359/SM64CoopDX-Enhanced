@@ -14,7 +14,11 @@
 #include "game/level_update.h"
 #include "pc/lua/smlua_hooks.h"
 #include "djui_panel_playerlist.h"
+#include "djui_panel_coopresenha.h"
+#include "pc/coopresenha.h"
 #include "djui_hud_utils.h"
+#include "djui_rect.h"
+#include "pc/configfile.h"
 #include "engine/math_util.h"
 #include "pc/utils/misc.h"
 
@@ -35,9 +39,83 @@ bool gDjuiChangingTheme = false;
 static bool sDjuiInited = false;
 static struct DjuiRoot* sDjuiRootBehind = NULL;
 
+static struct DjuiRect* sEnhancedRetroTint = NULL;
+#define ENHANCED_RETRO_SCANLINE_COUNT 60
+static struct DjuiRect* sEnhancedRetroScanlines[ENHANCED_RETRO_SCANLINE_COUNT] = { 0 };
+static struct DjuiRect* sEnhancedRetroBands[3] = { 0 };
+
+static void djui_enhanced_retro_filter_init(void) {
+    if (gDjuiRoot == NULL || sEnhancedRetroTint != NULL) { return; }
+
+    sEnhancedRetroTint = djui_rect_create(&gDjuiRoot->base);
+    djui_base_set_location_type(&sEnhancedRetroTint->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+    djui_base_set_size_type(&sEnhancedRetroTint->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+    djui_base_set_size(&sEnhancedRetroTint->base, 1.0f, 1.0f);
+    djui_base_set_gradient(&sEnhancedRetroTint->base, false);
+    djui_base_set_enabled(&sEnhancedRetroTint->base, false);
+    djui_base_set_visible(&sEnhancedRetroTint->base, false);
+
+    for (u32 i = 0; i < ENHANCED_RETRO_SCANLINE_COUNT; i++) {
+        struct DjuiRect* line = djui_rect_create(&gDjuiRoot->base);
+        djui_base_set_location_type(&line->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+        djui_base_set_location(&line->base, 0, (f32)i / (f32)ENHANCED_RETRO_SCANLINE_COUNT);
+        djui_base_set_size_type(&line->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+        djui_base_set_size(&line->base, 1.0f, 0.004f);
+        djui_base_set_color(&line->base, 0, 0, 0, 42);
+        djui_base_set_gradient(&line->base, false);
+        djui_base_set_enabled(&line->base, false);
+        djui_base_set_visible(&line->base, false);
+        sEnhancedRetroScanlines[i] = line;
+    }
+
+    static const f32 bandY[3] = { 0.22f, 0.51f, 0.79f };
+    static const u8 bandColors[3][3] = {
+        { 80, 150, 255 }, { 255, 80, 135 }, { 70, 210, 220 }
+    };
+    for (u32 i = 0; i < 3; i++) {
+        struct DjuiRect* band = djui_rect_create(&gDjuiRoot->base);
+        djui_base_set_location_type(&band->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+        djui_base_set_location(&band->base, 0, bandY[i]);
+        djui_base_set_size_type(&band->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
+        djui_base_set_size(&band->base, 1.0f, 0.012f);
+        djui_base_set_color(&band->base, bandColors[i][0], bandColors[i][1], bandColors[i][2], 22);
+        djui_base_set_gradient(&band->base, false);
+        djui_base_set_enabled(&band->base, false);
+        djui_base_set_visible(&band->base, false);
+        sEnhancedRetroBands[i] = band;
+    }
+}
+
+static void djui_enhanced_retro_filter_update(void) {
+    if (sEnhancedRetroTint == NULL) { return; }
+    bool crtEnabled = configEnhancedRetroFilter == 1;
+    bool vhsEnabled = configEnhancedRetroFilter == 2;
+    bool enabled = crtEnabled || vhsEnabled;
+
+    djui_base_set_color(&sEnhancedRetroTint->base,
+                        crtEnabled ? 0 : 28,
+                        crtEnabled ? 0 : 42,
+                        crtEnabled ? 0 : 78,
+                        crtEnabled ? 12 : 18);
+    djui_base_set_visible(&sEnhancedRetroTint->base, enabled);
+
+    for (u32 i = 0; i < ENHANCED_RETRO_SCANLINE_COUNT; i++) {
+        if (sEnhancedRetroScanlines[i] != NULL) {
+            djui_base_set_visible(&sEnhancedRetroScanlines[i]->base, crtEnabled);
+        }
+    }
+    for (u32 i = 0; i < 3; i++) {
+        if (sEnhancedRetroBands[i] != NULL) {
+            djui_base_set_visible(&sEnhancedRetroBands[i]->base, vhsEnabled);
+        }
+    }
+}
+
 bool sDjuiRendered60fps = false;
 
 void djui_shutdown(void) {
+    coopresenha_shutdown();
+    djui_notification_shutdown();
     gDjuiShuttingDown = true;
     djui_panel_shutdown();
 
@@ -60,6 +138,9 @@ void djui_shutdown(void) {
     if (gDjuiRoot) {
         djui_base_destroy(&gDjuiRoot->base);
     }
+    sEnhancedRetroTint = NULL;
+    for (u32 i = 0; i < ENHANCED_RETRO_SCANLINE_COUNT; i++) { sEnhancedRetroScanlines[i] = NULL; }
+    for (u32 i = 0; i < 3; i++) { sEnhancedRetroBands[i] = NULL; }
 
     djui_fps_display_destroy();
     djui_ctx_display_destroy();
@@ -98,6 +179,7 @@ void patch_djui_interpolated(UNUSED f32 delta) {
 void djui_init(void) {
     gDjuiRoot = djui_root_create();
     sDjuiRootBehind = djui_root_create();
+    djui_enhanced_retro_filter_init();
 
     gDjuiPauseOptions = djui_text_create(&sDjuiRootBehind->base, DLANG(MISC, R_BUTTON));
     djui_base_set_size_type(&gDjuiPauseOptions->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
@@ -143,6 +225,7 @@ void djui_init_late(void) {
 
     // djui_panel_debug_create();
     djui_cursor_create();
+    coopresenha_init();
 }
 
 void djui_connect_menu_open(void) {
@@ -203,28 +286,45 @@ void djui_render(void) {
         djui_base_render(&sDjuiRootBehind->base);
     }
 
-    // To maintain consistency with other hooks, HOOK_ON_HUD_RENDER must run at 30 fps
-    // During interpolated frames, copy the generated display list without running the hook again
-    if (!sDjuiRendered60fps) {
-        Gfx *hookHudRenderStart = gDisplayListHead;
-        smlua_call_event_hooks(HOOK_ON_HUD_RENDER, djui_reset_hud_params);
-        size_t gfxSize = sizeof(Gfx) * (gDisplayListHead - hookHudRenderStart);
-        if (gfxSize > 0) {
-            if (gfxSize > sHookHudRenderGfxSize) {
-                sHookHudRenderGfx = realloc(sHookHudRenderGfx, gfxSize);
+    // Keep Lua HUD hooks synchronized with the native HUD visibility setting.
+    if (!configEnhancedHudHidden) {
+        // To maintain consistency with other hooks, HOOK_ON_HUD_RENDER must run at 30 fps.
+        // During interpolated frames, copy the generated display list without running the hook again.
+        if (!sDjuiRendered60fps) {
+            Gfx *hookHudRenderStart = gDisplayListHead;
+            smlua_call_event_hooks(HOOK_ON_HUD_RENDER, djui_reset_hud_params);
+            size_t gfxSize = sizeof(Gfx) * (gDisplayListHead - hookHudRenderStart);
+            if (gfxSize > 0) {
+                if (gfxSize > sHookHudRenderGfxSize) {
+                    Gfx* resized = realloc(sHookHudRenderGfx, gfxSize);
+                    if (resized != NULL) {
+                        sHookHudRenderGfx = resized;
+                        sHookHudRenderGfxSize = gfxSize;
+                    }
+                }
+                if (gfxSize <= sHookHudRenderGfxSize) {
+                    memcpy(sHookHudRenderGfx, hookHudRenderStart, gfxSize);
+                    sHookHudRenderGfxSize = gfxSize;
+                }
+            } else {
+                sHookHudRenderGfxSize = 0;
             }
-            memcpy(sHookHudRenderGfx, hookHudRenderStart, gfxSize);
+        } else if (sHookHudRenderGfx != NULL && sHookHudRenderGfxSize > 0) {
+            memcpy(gDisplayListHead, sHookHudRenderGfx, sHookHudRenderGfxSize);
+            gDisplayListHead += sHookHudRenderGfxSize / sizeof(Gfx);
         }
-        sHookHudRenderGfxSize = gfxSize;
-    } else if (sHookHudRenderGfx != NULL && sHookHudRenderGfxSize > 0) {
-        memcpy(gDisplayListHead, sHookHudRenderGfx, sHookHudRenderGfxSize);
-        gDisplayListHead += sHookHudRenderGfxSize / sizeof(Gfx);
+    } else {
+        sHookHudRenderGfxSize = 0;
     }
 
     djui_panel_update();
     djui_popup_update();
+    coopresenha_update();
+    djui_notification_update();
+    djui_panel_coopresenha_update();
 
     djui_lua_profiler_render();
+    djui_enhanced_retro_filter_update();
 
     if (gDjuiRoot != NULL) {
         djui_base_render(&gDjuiRoot->base);

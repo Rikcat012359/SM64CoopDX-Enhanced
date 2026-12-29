@@ -74,6 +74,7 @@ static void (*kb_text_input)(char*) = NULL;
 static void (*kb_text_editing)(char*, int) = NULL;
 
 static void (*m_scroll)(float, float) = NULL;
+static bool sEnhancedHudToggleHeld = false;
 
 #define IS_FULLSCREEN() ((SDL_GetWindowFlags(wnd) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
 
@@ -213,6 +214,15 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
 static void gfx_sdl_onkeydown(int scancode) {
     const Uint8 *state = SDL_GetKeyboardState(NULL);
 
+    if (scancode == SDL_SCANCODE_F6) {
+        if (!sEnhancedHudToggleHeld && gGameInited) {
+            configEnhancedHudHidden = !configEnhancedHudHidden;
+            configfile_save(configfile_name());
+        }
+        sEnhancedHudToggleHeld = true;
+        return;
+    }
+
     if ((state[SDL_SCANCODE_LALT] || state[SDL_SCANCODE_RALT]) && state[SDL_SCANCODE_RETURN]) {
         configWindow.fullscreen = !configWindow.fullscreen;
         configWindow.settings_changed = true;
@@ -224,6 +234,10 @@ static void gfx_sdl_onkeydown(int scancode) {
 }
 
 static void gfx_sdl_onkeyup(int scancode) {
+    if (scancode == SDL_SCANCODE_F6) {
+        sEnhancedHudToggleHeld = false;
+        return;
+    }
     if (kb_key_up)
         kb_key_up(translate_sdl_scancode(scancode));
 }
@@ -368,7 +382,7 @@ void gfx_sdl_show_notification(const char* title, const char* message) {
     if (!sNotificationIconAdded) {
         notification.uFlags = NIF_ICON | NIF_TIP;
         notification.hIcon = LoadIcon(NULL, IDI_APPLICATION);
-        snprintf(notification.szTip, sizeof(notification.szTip), "%s", "SM64CoopDX Enhanced");
+        snprintf(notification.szTip, sizeof(notification.szTip), "%s", "Super Mario 64 Coop Enhanced");
         if (!Shell_NotifyIconA(NIM_ADD, &notification)) { return; }
         sNotificationIconAdded = true;
     }
@@ -377,7 +391,7 @@ void gfx_sdl_show_notification(const char* title, const char* message) {
     notification.dwInfoFlags = NIIF_INFO;
     notification.uTimeout = 5000;
     snprintf(notification.szInfoTitle, sizeof(notification.szInfoTitle), "%s",
-        title ? title : "SM64CoopDX Enhanced");
+        title ? title : "Super Mario 64 Coop Enhanced");
     snprintf(notification.szInfo, sizeof(notification.szInfo), "%s",
         message ? message : "Uma sala foi criada.");
     Shell_NotifyIconA(NIM_MODIFY, &notification);
