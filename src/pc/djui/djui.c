@@ -283,22 +283,9 @@ void djui_render(void) {
         djui_base_render(&sDjuiRootBehind->base);
     }
 
-    // Lua HUD shares the local hide and scale controls with the native HUD.
-    bool enhancedLuaHudScalePushed = false;
+    // To maintain consistency with other hooks, HOOK_ON_HUD_RENDER must run at 30 fps.
+    // During interpolated frames, copy the generated display list without running the hook again.
     if (!configEnhancedHudHidden) {
-        if (configEnhancedHudScale < 3) {
-            static const f32 enhancedHudScales[4] = { 0.75f, 0.85f, 0.95f, 1.0f };
-            f32 hudScale = enhancedHudScales[configEnhancedHudScale];
-            f32 screenWidth = (f32)djui_hud_get_screen_width();
-            f32 screenHeight = (f32)djui_hud_get_screen_height();
-            create_dl_translation_matrix(DJUI_MTX_PUSH, screenWidth * 0.5f, screenHeight * 0.5f, 0);
-            create_dl_scale_matrix(DJUI_MTX_NOPUSH, hudScale, hudScale, 1.0f);
-            create_dl_translation_matrix(DJUI_MTX_NOPUSH, -screenWidth * 0.5f, -screenHeight * 0.5f, 0);
-            enhancedLuaHudScalePushed = true;
-        }
-
-        // To maintain consistency with other hooks, HOOK_ON_HUD_RENDER must run at 30 fps.
-        // During interpolated frames, copy the generated display list without running the hook again.
         if (!sDjuiRendered60fps) {
             Gfx *hookHudRenderStart = gDisplayListHead;
             smlua_call_event_hooks(HOOK_ON_HUD_RENDER, djui_reset_hud_params);
@@ -323,7 +310,6 @@ void djui_render(void) {
             gDisplayListHead += sHookHudRenderGfxSize / sizeof(Gfx);
         }
     }
-    if (enhancedLuaHudScalePushed) {
         gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
     }
 
