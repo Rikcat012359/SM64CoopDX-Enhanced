@@ -1,4 +1,6 @@
 #include <stdio.h>
+#include <string.h>
+#include "pc/fs/fs.h"
 #include "pc/network/network.h"
 #include "pc/utils/misc.h"
 #include "sounds.h"
@@ -10,6 +12,86 @@
 #include "pc/lua/smlua_hooks.h"
 
 #define DJUI_CHAT_LIFE_TIME 10.0f
+#define ENHANCED_CHAT_HISTORY_FILE "sm64coopdx-enhanced-chat-history.txt"
+#define ENHANCED_CHAT_HISTORY_LIMIT 100
+
+static char sEnhancedChatHistory[ENHANCED_CHAT_HISTORY_LIMIT][MAX_CHAT_MSG_LENGTH];
+static u32 sEnhancedChatHistoryCount = 0;
+static bool sEnhancedChatHistoryLoaded = false;
+
+static void djui_chat_history_add_raw(const char* message) {
+    if (message == NULL || message[0] == '\0') { return; }
+
+    char cleanMessage[MAX_CHAT_MSG_LENGTH];
+    size_t out = 0;
+    for (size_t i = 0; message[i] != '\0' && out < sizeof(cleanMessage) - 1; i++) {
+        char ch = message[i];
+        cleanMessage[out++] = (ch == '\r' || ch == '\n') ? ' ' : ch;
+    }
+    cleanMessage[out] = '\0';
+    if (cleanMessage[0] == '\0') { return; }
+
+    if (sEnhancedChatHistoryCount < ENHANCED_CHAT_HISTORY_LIMIT) {
+        snprintf(sEnhancedChatHistory[sEnhancedChatHistoryCount], MAX_CHAT_MSG_LENGTH, "%s", cleanMessage);
+        sEnhancedChatHistoryCount++;
+    } else {
+        memmove(&sEnhancedChatHistory[0][0], &sEnhancedChatHistory[1][0],
+            sizeof(sEnhancedChatHistory[0]) * (ENHANCED_CHAT_HISTORY_LIMIT - 1));
+        snprintf(sEnhancedChatHistory[ENHANCED_CHAT_HISTORY_LIMIT - 1], MAX_CHAT_MSG_LENGTH, "%s", cleanMessage);
+    }
+}
+
+static void djui_chat_history_save(void) {
+    const char* path = fs_get_write_path(ENHANCED_CHAT_HISTORY_FILE);
+    if (path == NULL) { return; }
+    FILE* file = fopen(path, "w");
+    if (file == NULL) { return; }
+
+    for (u32 i = 0; i < sEnhancedChatHistoryCount; i++) {
+        fprintf(file, "%s\n", sEnhancedChatHistory[i]);
+    }
+    fclose(file);
+}
+
+static void djui_chat_history_load(void) {
+    if (sEnhancedChatHistoryLoaded) { return; }
+    sEnhancedChatHistoryLoaded = true;
+
+    const char* path = fs_get_write_path(ENHANCED_CHAT_HISTORY_FILE);
+    if (path == NULL) { return; }
+    FILE* file = fopen(path, "r");
+    if (file == NULL) { return; }
+
+    char line[MAX_CHAT_MSG_LENGTH];
+    while (fgets(line, sizeof(line), file) != NULL) {
+        line[strcspn(line, "\r\n")] = '\0';
+        djui_chat_history_add_raw(line);
+    }
+    fclose(file);
+}
+
+u32 djui_chat_history_count(void) {
+    djui_chat_history_load();
+    return sEnhancedChatHistoryCount;
+}
+
+const char* djui_chat_history_get_message(u32 index) {
+    djui_chat_history_load();
+    if (index >= sEnhancedChatHistoryCount) { return ""; }
+    return sEnhancedChatHistory[index];
+}
+
+void djui_chat_history_clear(void) {
+    djui_chat_history_load();
+    sEnhancedChatHistoryCount = 0;
+    djui_chat_history_save();
+}
+
+static void djui_chat_history_add(const char* message) {
+    djui_chat_history_load();
+    djui_chat_history_add_raw(message);
+    djui_chat_history_save();
+}
 
 static bool djui_chat_message_render(struct DjuiBase* base) {
     struct DjuiChatMessage* chatMessage = (struct DjuiChatMessage*)base;
@@ -71,6 +153,7 @@ void djui_chat_message_create_from(u8 globalIndex, const char* message) {
 
 void djui_chat_message_create(const char* message) {
     if (gDjuiChatBox == NULL || gDjuiChatBox->chatFlow == NULL) { return; }
+    djui_chat_history_add(message);
     struct DjuiChatMessage* chatMessage = calloc(1, sizeof(struct DjuiChatMessage));
     struct DjuiBase* base = &chatMessage->base;
     djui_base_init(&gDjuiChatBox->chatFlow->base, base, djui_chat_message_render, djui_chat_message_destroy);
