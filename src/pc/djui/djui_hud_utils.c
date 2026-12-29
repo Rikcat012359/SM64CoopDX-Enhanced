@@ -12,6 +12,7 @@
 #include "djui_gfx.h"
 #include "gfx_dimensions.h"
 #include "config.h"
+#include "pc/configfile.h"
 #include "djui.h"
 #include "djui_unicode.h"
 #include "djui_hud_utils.h"
