@@ -74,6 +74,7 @@ static void (*kb_text_input)(char*) = NULL;
 static void (*kb_text_editing)(char*, int) = NULL;
 
 static void (*m_scroll)(float, float) = NULL;
+static bool sEnhancedHudToggleHeld = false;
 
 #define IS_FULLSCREEN() ((SDL_GetWindowFlags(wnd) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
 
@@ -213,6 +214,15 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
 static void gfx_sdl_onkeydown(int scancode) {
     const Uint8 *state = SDL_GetKeyboardState(NULL);
 
+    if (scancode == SDL_SCANCODE_F6) {
+        if (!sEnhancedHudToggleHeld && gGameInited) {
+            configEnhancedHudHidden = !configEnhancedHudHidden;
+            configfile_save(configfile_name());
+        }
+        sEnhancedHudToggleHeld = true;
+        return;
+    }
+
     if ((state[SDL_SCANCODE_LALT] || state[SDL_SCANCODE_RALT]) && state[SDL_SCANCODE_RETURN]) {
         configWindow.fullscreen = !configWindow.fullscreen;
         configWindow.settings_changed = true;
@@ -224,6 +234,10 @@ static void gfx_sdl_onkeydown(int scancode) {
 }
 
 static void gfx_sdl_onkeyup(int scancode) {
+    if (scancode == SDL_SCANCODE_F6) {
+        sEnhancedHudToggleHeld = false;
+        return;
+    }
     if (kb_key_up)
         kb_key_up(translate_sdl_scancode(scancode));
 }
