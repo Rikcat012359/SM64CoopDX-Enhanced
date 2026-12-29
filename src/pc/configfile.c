@@ -876,7 +876,7 @@ NEXT_OPTION:
     if (configPlayerModel >= CT_MAX) { configPlayerModel = 0; }
 
     if (configDjuiTheme >= DJUI_THEME_MAX) { configDjuiTheme = 0; }
-    if (configTabColorTheme > DJUI_THEME_MAX) { configTabColorTheme = 0; }
+    if (configTabColorTheme >= DJUI_THEME_MAX) { configTabColorTheme = 0; }
     if (configTabIconColorPart > 2) { configTabIconColorPart = 0; }
     if (configTabStyle > 2) { configTabStyle = 0; }
     if (configTabPlayerColorTheme > DJUI_THEME_MAX) { configTabPlayerColorTheme = 0; }
