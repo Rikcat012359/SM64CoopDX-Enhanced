@@ -310,8 +310,6 @@ void djui_render(void) {
             gDisplayListHead += sHookHudRenderGfxSize / sizeof(Gfx);
         }
     }
-        gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
-    }
 
     djui_panel_update();
     djui_popup_update();
