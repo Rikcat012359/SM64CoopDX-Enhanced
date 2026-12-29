@@ -330,7 +330,10 @@ static void create_dl_enhanced_hud_ortho_matrix(void) {
     f32 top = SCREEN_HEIGHT + marginY;
 
     Mtx* matrix = (Mtx*)alloc_display_list(sizeof(Mtx));
-    if (matrix == NULL) { return; }
+    if (matrix == NULL) {
+        create_dl_ortho_matrix();
+        return;
+    }
 
     create_dl_identity_matrix();
     guOrtho(matrix, left, right, bottom, top, -10.0f, 10.0f, 1.0f);
