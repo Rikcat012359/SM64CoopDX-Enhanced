@@ -649,7 +649,7 @@ static struct DjuiColor playerlist_lua_get_character_color(lua_State* L, int cha
 
 static bool playerlist_lua_get_life_icon(lua_State* L, int charSelectIndex, int fullTableIndex,
                                          s32 characterNumber, u8 localIndex,
-                                         struct NetworkPlayer* np, struct PlayerlistHeadIconData* output) {
+                                         struct PlayerlistHeadIconData* output) {
     lua_getfield(L, charSelectIndex, "character_get_life_icon");
     if (!lua_isfunction(L, -1)) {
         lua_pop(L, 1);
@@ -711,7 +711,7 @@ static bool playerlist_try_charselect_head(struct NetworkPlayer* np, struct Play
     bool fallback = false;
     if (!vanilla) {
         fallback = playerlist_lua_get_life_icon(L, charSelectIndex, fullTableIndex,
-                                                characterNumber, np->localIndex, np, output);
+                                                characterNumber, np->localIndex, output);
         if (!fallback) {
             snprintf(output->fallbackString, sizeof(output->fallbackString), "?");
             output->fallbackStringValid = true;
