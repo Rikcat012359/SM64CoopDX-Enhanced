@@ -110,7 +110,29 @@ static inline bool djui_hud_text_font_is_legacy() {
     return sHudUtilsState.font < 0;
 }
 
+static f32 djui_hud_get_enhanced_scale(void) {
+    static const f32 scales[4] = { 0.75f, 0.85f, 0.95f, 1.0f };
+    return configEnhancedHudScale < 4 ? scales[configEnhancedHudScale] : 1.0f;
+}
+
 static void djui_hud_position_translate(f32* x, f32* y) {
+    f32 screenWidth;
+    f32 screenHeight;
+    if (sHudUtilsState.resolution == RESOLUTION_DJUI) {
+        u32 windowWidth, windowHeight;
+        gfx_get_dimensions(&windowWidth, &windowHeight);
+        f32 gfxScale = djui_gfx_get_scale();
+        screenWidth = (f32)windowWidth / gfxScale;
+        screenHeight = (f32)windowHeight / gfxScale;
+    } else {
+        screenWidth = GFX_DIMENSIONS_ASPECT_RATIO * SCREEN_HEIGHT;
+        screenHeight = SCREEN_HEIGHT;
+    }
+
+    f32 scale = djui_hud_get_enhanced_scale();
+    *x = screenWidth * 0.5f + (*x - screenWidth * 0.5f) * scale;
+    *y = screenHeight * 0.5f + (*y - screenHeight * 0.5f) * scale;
+
     if (sHudUtilsState.resolution == RESOLUTION_DJUI) {
         djui_gfx_position_translate(x, y);
     } else {
@@ -123,24 +145,26 @@ static void djui_hud_size_translate(f32* size) {
     if (sHudUtilsState.resolution == RESOLUTION_DJUI) {
         djui_gfx_size_translate(size);
     }
+    *size *= djui_hud_get_enhanced_scale();
 }
 
 // Translates position and scale to N64 resolution
 static void djui_hud_translate_positions(f32 *outX, f32 *outY, f32 *outW, f32 *outH) {
-    // translate position
+    // Translate position and scale using the active HUD coordinate system.
     djui_hud_position_translate(outX, outY);
     *outX -= GFX_DIMENSIONS_FROM_LEFT_EDGE(0);
     *outY -= SCREEN_HEIGHT;
 
-    // translate scale
     if (sHudUtilsState.resolution == RESOLUTION_DJUI) {
         u32 windowWidth, windowHeight;
         gfx_get_dimensions(&windowWidth, &windowHeight);
-        f32 screenWidth = (f32) windowWidth / djui_gfx_get_scale();
-        f32 screenHeight = (f32) windowHeight / djui_gfx_get_scale();
-        *outW = (*outW / screenWidth)  * SCREEN_WIDTH;
+        f32 screenWidth = (f32)windowWidth / djui_gfx_get_scale();
+        f32 screenHeight = (f32)windowHeight / djui_gfx_get_scale();
+        *outW = (*outW / screenWidth) * SCREEN_WIDTH;
         *outH = (*outH / screenHeight) * SCREEN_HEIGHT;
     }
+    *outW *= djui_hud_get_enhanced_scale();
+    *outH *= djui_hud_get_enhanced_scale();
 }
 
   ////////////
