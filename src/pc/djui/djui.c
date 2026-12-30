@@ -17,6 +17,7 @@
 #include "djui_panel_coopresenha.h"
 #include "pc/coopresenha.h"
 #include "djui_hud_utils.h"
+#include "djui_rect.h"
 #include "pc/configfile.h"
 #include "engine/math_util.h"
 #include "pc/utils/misc.h"
@@ -52,6 +53,7 @@ static void djui_enhanced_retro_filter_init(void) {
     djui_base_set_size_type(&sEnhancedRetroTint->base, DJUI_SVT_RELATIVE, DJUI_SVT_RELATIVE);
     djui_base_set_size(&sEnhancedRetroTint->base, 1.0f, 1.0f);
     djui_base_set_gradient(&sEnhancedRetroTint->base, false);
+    djui_base_set_enabled(&sEnhancedRetroTint->base, false);
     djui_base_set_visible(&sEnhancedRetroTint->base, false);
 
     for (u32 i = 0; i < ENHANCED_RETRO_SCANLINE_COUNT; i++) {
@@ -62,6 +64,7 @@ static void djui_enhanced_retro_filter_init(void) {
         djui_base_set_size(&line->base, 1.0f, 0.004f);
         djui_base_set_color(&line->base, 0, 0, 0, 42);
         djui_base_set_gradient(&line->base, false);
+        djui_base_set_enabled(&line->base, false);
         djui_base_set_visible(&line->base, false);
         sEnhancedRetroScanlines[i] = line;
     }
@@ -78,6 +81,7 @@ static void djui_enhanced_retro_filter_init(void) {
         djui_base_set_size(&band->base, 1.0f, 0.012f);
         djui_base_set_color(&band->base, bandColors[i][0], bandColors[i][1], bandColors[i][2], 22);
         djui_base_set_gradient(&band->base, false);
+        djui_base_set_enabled(&band->base, false);
         djui_base_set_visible(&band->base, false);
         sEnhancedRetroBands[i] = band;
     }
@@ -176,6 +180,7 @@ void patch_djui_interpolated(UNUSED f32 delta) {
 void djui_init(void) {
     gDjuiRoot = djui_root_create();
     sDjuiRootBehind = djui_root_create();
+    djui_enhanced_retro_filter_init();
 
     gDjuiPauseOptions = djui_text_create(&sDjuiRootBehind->base, DLANG(MISC, R_BUTTON));
     djui_base_set_size_type(&gDjuiPauseOptions->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
@@ -220,7 +225,6 @@ void djui_init_late(void) {
     }
 
     // djui_panel_debug_create();
-    djui_enhanced_retro_filter_init();
     djui_cursor_create();
     coopresenha_init();
 }
