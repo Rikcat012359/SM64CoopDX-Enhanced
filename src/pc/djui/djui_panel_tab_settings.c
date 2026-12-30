@@ -34,7 +34,7 @@ void djui_panel_tab_settings_create(struct DjuiBase* caller) {
 
     char* tabThemeChoices[DJUI_THEME_MAX + 1] = {
         "Seguir tema DJUI", "Light", "Dark", "File Select", "Mario",
-        "Odyssey", "Luigi", "Peach", "Wario", "Sunshine", "Galaxy"
+        "Odyssey", "Luigi", "Peach", "Wario", "Sunshine", "Galaxy", "Alto contraste"
     };
     djui_selectionbox_create(layout, "Cor do TAB", tabThemeChoices, DJUI_THEME_MAX + 1, &configTabColorTheme, djui_panel_tab_settings_changed);
 
