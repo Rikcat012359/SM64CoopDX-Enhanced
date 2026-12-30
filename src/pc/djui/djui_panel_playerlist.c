@@ -503,11 +503,30 @@ static bool playerlist_lua_get_charselect_context(lua_State* L, u8 localIndex, i
     return true;
 }
 
+static bool playerlist_texture_size_supported(u8 size) {
+    return size == G_IM_SIZ_4b || size == G_IM_SIZ_8b ||
+           size == G_IM_SIZ_16b || size == G_IM_SIZ_32b;
+}
+
+static bool playerlist_is_power_of_two(u32 value) {
+    return value > 0 && (value & (value - 1)) == 0;
+}
+
+static void playerlist_validate_head_order(s16* order, u8 count) {
+    for (u32 i = 0; i < count; i++) {
+        if (order[i] != PLAYERLIST_HEAD_FEATURE && order[i] != PLAYERLIST_HEAD_NONE &&
+            (order[i] < 0 || order[i] >= PLAYER_PART_MAX)) {
+            order[i] = PLAYERLIST_HEAD_FEATURE;
+        }
+    }
+}
+
 static bool playerlist_lua_read_registered_head(lua_State* L, int fullTableIndex, s32 characterNumber,
                                                  s32 costume, struct PlayerlistHeadIconData* output) {
+    int stackTop = lua_gettop(L);
     lua_getglobal(L, "csColorData");
     if (!lua_istable(L, -1)) {
-        lua_pop(L, 1);
+        lua_settop(L, stackTop);
         return false;
     }
     int colorDataIndex = lua_gettop(L);
@@ -555,30 +574,55 @@ static bool playerlist_lua_read_registered_head(lua_State* L, int fullTableIndex
         lua_getfield(L, candidateIndex, "tex");
         if (lua_isuserdata(L, -1) || lua_istable(L, -1)) {
             struct TextureInfo* texture = smlua_to_texture_info(L, -1);
-            if (texture != NULL && texture->texture != NULL && texture->width > 0 && texture->height > 0) {
-                output->atlas = *texture;
-                output->headWidth = (u16)playerlist_read_lua_integer_field(L, candidateIndex, "headWidth", PLAYERLIST_HEAD_TILE_SIZE);
-                output->headHeight = (u16)playerlist_read_lua_integer_field(L, candidateIndex, "headHeight", PLAYERLIST_HEAD_TILE_SIZE);
-                output->orderCount = playerlist_read_lua_order(L, candidateIndex, "order", output->order);
-                output->orderCaplessCount = playerlist_read_lua_order(L, candidateIndex, "order_capless", output->orderCapless);
-                if (output->orderCount == 0) {
-                    const s16 defaultOrder[6] = { SKIN, HAIR, CAP, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_NONE };
-                    memcpy(output->order, defaultOrder, sizeof(defaultOrder));
-                    output->orderCount = 6;
+            if (texture != NULL && texture->texture != NULL &&
+                playerlist_is_power_of_two(texture->width) &&
+                playerlist_is_power_of_two(texture->height) &&
+                playerlist_texture_size_supported(texture->size)) {
+                s32 headWidth = playerlist_read_lua_integer_field(L, candidateIndex, "headWidth", PLAYERLIST_HEAD_TILE_SIZE);
+                s32 headHeight = playerlist_read_lua_integer_field(L, candidateIndex, "headHeight", PLAYERLIST_HEAD_TILE_SIZE);
+                if (headWidth > 0 && headHeight > 0 &&
+                    headWidth <= texture->width && headHeight <= texture->height &&
+                    texture->width % (u32)headWidth == 0 &&
+                    texture->height % (u32)headHeight == 0) {
+                    output->atlas = *texture;
+                    output->headWidth = (u16)headWidth;
+                    output->headHeight = (u16)headHeight;
+                    output->orderCount = playerlist_read_lua_order(L, candidateIndex, "order", output->order);
+                    output->orderCaplessCount = playerlist_read_lua_order(L, candidateIndex, "order_capless", output->orderCapless);
+                    if (output->orderCount == 0) {
+                        const s16 defaultOrder[6] = { SKIN, HAIR, CAP, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_FEATURE, PLAYERLIST_HEAD_NONE };
+                        memcpy(output->order, defaultOrder, sizeof(defaultOrder));
+                        output->orderCount = 6;
+                    }
+
+                    u32 columns = texture->width / (u32)headWidth;
+                    u32 drawableColumns = columns > 0 ? columns - 1 : 0;
+                    s32 metalSheetX = playerlist_read_lua_integer_field(L, candidateIndex, "metal_sheet_x", output->orderCount);
+                    s32 metalCaplessSheetX = playerlist_read_lua_integer_field(L, candidateIndex, "metal_capless_sheet_x", output->orderCount + 1);
+                    output->metalSheetX = metalSheetX >= 0 && (u32)metalSheetX < drawableColumns && metalSheetX <= INT16_MAX
+                        ? (s16)metalSheetX : -1;
+                    output->metalCaplessSheetX = metalCaplessSheetX >= 0 && (u32)metalCaplessSheetX < drawableColumns &&
+                        metalCaplessSheetX <= INT16_MAX ? (s16)metalCaplessSheetX : -1;
+
+                    if (output->metalSheetX >= 0) { drawableColumns--; }
+                    if (output->metalCaplessSheetX >= 0 && output->metalCaplessSheetX != output->metalSheetX) { drawableColumns--; }
+
+                    if (output->orderCount <= drawableColumns) {
+                        if (output->orderCaplessCount > drawableColumns) {
+                            output->orderCaplessCount = 0;
+                        }
+                        playerlist_validate_head_order(output->order, output->orderCount);
+                        playerlist_validate_head_order(output->orderCapless, output->orderCaplessCount);
+                        output->layered = true;
+                        valid = true;
+                    }
                 }
-                output->metalSheetX = (s16)playerlist_read_lua_integer_field(L, candidateIndex, "metal_sheet_x", output->orderCount);
-                output->metalCaplessSheetX = (s16)playerlist_read_lua_integer_field(L, candidateIndex, "metal_capless_sheet_x", output->orderCount + 1);
-                valid = output->headWidth > 0 && output->headHeight > 0 &&
-                        output->atlas.width >= output->headWidth &&
-                        output->atlas.height >= output->headHeight &&
-                        output->orderCount > 0;
-                if (valid) { output->layered = true; }
             }
         }
         lua_pop(L, 1);
     }
 
-    lua_pop(L, 1); // csColorData
+    lua_settop(L, stackTop);
     return valid;
 }
 
