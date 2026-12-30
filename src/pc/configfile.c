@@ -879,7 +879,7 @@ NEXT_OPTION:
     if (configTabColorTheme >= DJUI_THEME_MAX) { configTabColorTheme = 0; }
     if (configTabIconColorPart > 2) { configTabIconColorPart = 0; }
     if (configTabStyle > 2) { configTabStyle = 0; }
-    if (configTabPlayerColorTheme >= DJUI_THEME_MAX) { configTabPlayerColorTheme = 0; }
+    if (configTabPlayerColorTheme > DJUI_THEME_MAX) { configTabPlayerColorTheme = 0; }
     if (configTabIconMode > 1) { configTabIconMode = 1; }
     if (configTabTextColorMode > 3) { configTabTextColorMode = 0; }
     if (configTabPlayerTextColorMode > 4) { configTabPlayerTextColorMode = 0; }
