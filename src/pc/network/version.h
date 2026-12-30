@@ -22,13 +22,13 @@
 
 #ifdef DEVELOPMENT
 #define GAME_NAME "sm64coopdx-dev"
-#define WINDOW_NAME "Super Mario 64 Coop Deluxe (DEV)"
+#define WINDOW_NAME "Super Mario 64 Coop Enhanced (DEV)"
 #elif !defined(VERSION_US)
 #define GAME_NAME "sm64coopdx-intl"
-#define WINDOW_NAME "Super Mario 64 Coop Deluxe (INTL)"
+#define WINDOW_NAME "Super Mario 64 Coop Enhanced (INTL)"
 #else
 #define GAME_NAME "sm64coopdx"
-#define WINDOW_NAME "Super Mario 64 Coop Deluxe"
+#define WINDOW_NAME "Super Mario 64 Coop Enhanced"
 #endif
 
 #define MAX_VERSION_LENGTH 128
