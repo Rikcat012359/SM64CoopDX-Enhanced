@@ -508,6 +508,11 @@ static bool playerlist_texture_size_supported(u8 size) {
            size == G_IM_SIZ_16b || size == G_IM_SIZ_32b;
 }
 
+static bool playerlist_texture_format_supported(u8 format) {
+    return format == G_IM_FMT_RGBA || format == G_IM_FMT_YUV ||
+           format == G_IM_FMT_CI || format == G_IM_FMT_IA || format == G_IM_FMT_I;
+}
+
 static bool playerlist_is_power_of_two(u32 value) {
     return value > 0 && (value & (value - 1)) == 0;
 }
@@ -577,6 +582,7 @@ static bool playerlist_lua_read_registered_head(lua_State* L, int fullTableIndex
             if (texture != NULL && texture->texture != NULL &&
                 playerlist_is_power_of_two(texture->width) &&
                 playerlist_is_power_of_two(texture->height) &&
+                playerlist_texture_format_supported(texture->format) &&
                 playerlist_texture_size_supported(texture->size)) {
                 s32 headWidth = playerlist_read_lua_integer_field(L, candidateIndex, "headWidth", PLAYERLIST_HEAD_TILE_SIZE);
                 s32 headHeight = playerlist_read_lua_integer_field(L, candidateIndex, "headHeight", PLAYERLIST_HEAD_TILE_SIZE);
@@ -599,13 +605,15 @@ static bool playerlist_lua_read_registered_head(lua_State* L, int fullTableIndex
                     u32 drawableColumns = columns > 0 ? columns - 1 : 0;
                     s32 metalSheetX = playerlist_read_lua_integer_field(L, candidateIndex, "metal_sheet_x", output->orderCount);
                     s32 metalCaplessSheetX = playerlist_read_lua_integer_field(L, candidateIndex, "metal_capless_sheet_x", output->orderCount + 1);
-                    output->metalSheetX = metalSheetX >= 0 && (u32)metalSheetX < drawableColumns && metalSheetX <= INT16_MAX
+                    output->metalSheetX = metalSheetX >= 0 && (u32)metalSheetX < columns && metalSheetX <= INT16_MAX
                         ? (s16)metalSheetX : -1;
-                    output->metalCaplessSheetX = metalCaplessSheetX >= 0 && (u32)metalCaplessSheetX < drawableColumns &&
+                    output->metalCaplessSheetX = metalCaplessSheetX >= 0 && (u32)metalCaplessSheetX < columns &&
                         metalCaplessSheetX <= INT16_MAX ? (s16)metalCaplessSheetX : -1;
 
-                    if (output->metalSheetX >= 0) { drawableColumns--; }
-                    if (output->metalCaplessSheetX >= 0 && output->metalCaplessSheetX != output->metalSheetX) { drawableColumns--; }
+                    if (output->metalSheetX >= 0 && (u32)output->metalSheetX < columns - 1) { drawableColumns--; }
+                    if (output->metalCaplessSheetX >= 0 &&
+                        (u32)output->metalCaplessSheetX < columns - 1 &&
+                        output->metalCaplessSheetX != output->metalSheetX) { drawableColumns--; }
 
                     if (output->orderCount <= drawableColumns) {
                         if (output->orderCaplessCount > drawableColumns) {
